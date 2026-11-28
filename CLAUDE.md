@@ -26,6 +26,7 @@ before adding or moving code.
 ## Rules
 
 - The app runs on one machine. No accounts, no hosting, no deployment code.
+- The app's own pages ask for no login. Only the admin does.
 - Never write to, rename or move a book file.
 - Never write to Goodreads.
 - Only titles, authors, ISBNs and descriptions leave the machine.

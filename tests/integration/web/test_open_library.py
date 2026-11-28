@@ -22,13 +22,6 @@ def book_fixture():
     return book
 
 
-@pytest.fixture(name="staff")
-def staff_fixture(browser, admin_user):
-    """Return the strict client, logged in as the admin logs in."""
-    browser.force_login(admin_user)
-    return browser
-
-
 def _url(book, query=""):
     return f"/books/{book.pk}/open-library/{query}"
 
@@ -38,9 +31,9 @@ def _messages(response):
 
 
 def test_the_picker_shows_at_once_and_asks_for_the_works_itself(
-    staff, book, *, open_library
+    browser, book, *, open_library
 ):
-    response = staff.get(_url(book))
+    response = browser.get(_url(book))
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == TEMPLATES
@@ -65,8 +58,10 @@ def test_the_picker_shows_at_once_and_asks_for_the_works_itself(
     assert "Skip this book" not in response.text
 
 
-def test_the_picker_keeps_the_typed_search_and_the_queue(staff, book, *, open_library):
-    response = staff.get(_url(book), {"q": "fantastic fox", "queue": ["5", "6"]})
+def test_the_picker_keeps_the_typed_search_and_the_queue(
+    browser, book, *, open_library
+):
+    response = browser.get(_url(book), {"q": "fantastic fox", "queue": ["5", "6"]})
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == TEMPLATES
@@ -88,10 +83,10 @@ def test_the_picker_keeps_the_typed_search_and_the_queue(staff, book, *, open_li
     )
 
 
-def test_the_works_are_the_ones_found_for_the_book(staff, book, *, open_library):
+def test_the_works_are_the_ones_found_for_the_book(browser, book, *, open_library):
     open_library.searches = {"isbn:9780140328721": [FOX], "mr fox 2 Dahl": [BARE, FOX]}
 
-    response = staff.get(_url(book), headers=HTMX)
+    response = browser.get(_url(book), headers=HTMX)
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
@@ -117,9 +112,9 @@ def test_the_works_are_the_ones_found_for_the_book(staff, book, *, open_library)
 
 
 def test_the_works_are_the_ones_found_for_what_the_user_typed(
-    staff, book, *, open_library
+    browser, book, *, open_library
 ):
-    response = staff.get(_url(book), {"q": "fantastic fox"}, headers=HTMX)
+    response = browser.get(_url(book), {"q": "fantastic fox"}, headers=HTMX)
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
@@ -129,10 +124,12 @@ def test_the_works_are_the_ones_found_for_what_the_user_typed(
     assert "Open Library found no work." in response.text
 
 
-def test_the_works_say_when_open_library_gives_no_answer(staff, book, *, open_library):
+def test_the_works_say_when_open_library_gives_no_answer(
+    browser, book, *, open_library
+):
     open_library.error = URLError("timed out")
 
-    response = staff.get(_url(book, "?queue=5"), headers=HTMX)
+    response = browser.get(_url(book, "?queue=5"), headers=HTMX)
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
@@ -153,9 +150,9 @@ def test_the_works_say_when_open_library_gives_no_answer(staff, book, *, open_li
 
 @pytest.mark.parametrize("method", ("get", "post"))
 def test_the_picker_does_not_know_a_book_the_library_lacks(
-    staff, open_library, *, method
+    browser, open_library, *, method
 ):
-    response = getattr(staff, method)(
+    response = getattr(browser, method)(
         "/books/404/open-library/", {"work": FOX_ID}, headers=HTMX
     )
 
@@ -163,10 +160,10 @@ def test_the_picker_does_not_know_a_book_the_library_lacks(
     assert not open_library.requests
 
 
-def test_a_pick_writes_the_work_to_the_book(staff, book, *, open_library):
+def test_a_pick_writes_the_work_to_the_book(browser, book, *, open_library):
     open_library.searches = {f"key:/works/{FOX_ID}": [FOX]}
 
-    response = staff.post(_url(book), {"work": FOX_ID})
+    response = browser.post(_url(book), {"work": FOX_ID})
 
     assert response.status_code == HTTPStatus.FOUND
     assert response.url == f"/books/{book.pk}/"
@@ -185,13 +182,13 @@ def test_a_pick_writes_the_work_to_the_book(staff, book, *, open_library):
 
 
 def test_a_pick_leaves_a_waiting_decision_only_what_it_did_not_write(
-    staff, book, *, open_library
+    browser, book, *, open_library
 ):
     open_library.searches = {f"key:/works/{FOX_ID}": [FOX]}
     proposed = {"title": "mr_fox_final", "authors": ["R. D."], "series": "Fox"}
     Decision.objects.create(book=book, proposed=proposed)
 
-    staff.post(_url(book), {"work": FOX_ID})
+    browser.post(_url(book), {"work": FOX_ID})
 
     assert Decision.objects.get().proposed == {"series": "Fox"}
 
@@ -205,11 +202,11 @@ def test_a_pick_leaves_a_waiting_decision_only_what_it_did_not_write(
     ),
 )
 def test_a_pick_leads_to_the_next_book_of_the_queue(
-    staff, book, *, open_library, queue, target
+    browser, book, *, open_library, queue, target
 ):
     open_library.searches = {f"key:/works/{FOX_ID}": [FOX]}
 
-    response = staff.post(_url(book, f"?{queue}"), {"work": FOX_ID})
+    response = browser.post(_url(book, f"?{queue}"), {"work": FOX_ID})
 
     assert response.status_code == HTTPStatus.FOUND
     assert response.url == (target or f"/books/{book.pk}/")
@@ -218,20 +215,20 @@ def test_a_pick_leads_to_the_next_book_of_the_queue(
 @pytest.mark.parametrize("method", ("get", "post"))
 @pytest.mark.parametrize("queue", ("queue=x", "queue=5&queue=x", "queue=-5"))
 def test_a_queue_that_names_no_books_is_not_found(
-    staff, book, *, open_library, method, queue
+    browser, book, *, open_library, method, queue
 ):
     # Data sent with a GET replaces the query of the address.
     data = {"work": FOX_ID} if method == "post" else None
 
-    response = getattr(staff, method)(_url(book, f"?{queue}"), data)
+    response = getattr(browser, method)(_url(book, f"?{queue}"), data)
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert not open_library.requests
 
 
 @pytest.mark.usefixtures("open_library")
-def test_a_pick_of_a_work_open_library_lacks_is_not_found(staff, book):
-    response = staff.post(_url(book), {"work": FOX_ID})
+def test_a_pick_of_a_work_open_library_lacks_is_not_found(browser, book):
+    response = browser.post(_url(book), {"work": FOX_ID})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     book.refresh_from_db()
@@ -240,20 +237,20 @@ def test_a_pick_of_a_work_open_library_lacks_is_not_found(staff, book):
 
 @pytest.mark.parametrize("work", ("", "45804", "OL45804W/../x"))
 def test_a_pick_of_something_that_is_no_work_id_is_not_found(
-    staff, book, *, open_library, work
+    browser, book, *, open_library, work
 ):
-    response = staff.post(_url(book), {"work": work})
+    response = browser.post(_url(book), {"work": work})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert not open_library.requests
 
 
 def test_a_pick_that_open_library_does_not_answer_changes_nothing(
-    staff, book, *, open_library
+    browser, book, *, open_library
 ):
     open_library.error = URLError("timed out")
 
-    response = staff.post(_url(book, "?queue=5"), {"work": FOX_ID})
+    response = browser.post(_url(book, "?queue=5"), {"work": FOX_ID})
 
     assert response.status_code == HTTPStatus.FOUND
     assert response.url == _url(book, "?queue=5")
@@ -266,27 +263,14 @@ def test_a_pick_that_open_library_does_not_answer_changes_nothing(
 
 
 @pytest.mark.usefixtures("open_library")
-def test_the_picker_shows_a_book_that_names_no_author(staff):
+def test_the_picker_shows_a_book_that_names_no_author(browser):
     book = Book.objects.create(title="scan_0042")
 
-    response = staff.get(_url(book))
+    response = browser.get(_url(book))
 
     assert response.status_code == HTTPStatus.OK
     assert response.context["candidates"].authors == ()
     assert "“scan_0042”, with no author." in response.text
-
-
-@pytest.mark.parametrize("method", ("get", "post"))
-def test_the_picker_asks_a_visitor_to_log_in_and_changes_nothing(
-    browser, book, *, open_library, method
-):
-    response = getattr(browser, method)(_url(book), {"work": FOX_ID})
-
-    assert response.status_code == HTTPStatus.FOUND
-    assert response.url.startswith(f"/admin/login/?next=/books/{book.pk}/open-library/")
-    assert not open_library.requests
-    book.refresh_from_db()
-    assert book.title == "mr fox 2"
 
 
 @pytest.mark.parametrize(
@@ -296,24 +280,17 @@ def test_the_picker_asks_a_visitor_to_log_in_and_changes_nothing(
         (["7"], "/books/7/open-library/"),
     ),
 )
-def test_the_selected_books_go_to_the_picker_as_a_queue(staff, *, books, target):
-    response = staff.get("/books/open-library/", {"book": books})
+def test_the_selected_books_go_to_the_picker_as_a_queue(browser, *, books, target):
+    response = browser.get("/books/open-library/", {"book": books})
 
     assert response.status_code == HTTPStatus.FOUND
     assert response.url == target
 
 
 @pytest.mark.parametrize("books", ([], ["x"], ["7", ""]))
-def test_a_selection_that_names_no_books_goes_back_to_the_list(staff, *, books):
-    response = staff.get("/books/open-library/", {"book": books})
+def test_a_selection_that_names_no_books_goes_back_to_the_list(browser, *, books):
+    response = browser.get("/books/open-library/", {"book": books})
 
     assert response.status_code == HTTPStatus.FOUND
     assert response.url == "/"
     assert _messages(response) == ["Select the books to find on Open Library."]
-
-
-def test_the_selection_asks_a_visitor_to_log_in(browser):
-    response = browser.get("/books/open-library/", {"book": ["7"]})
-
-    assert response.status_code == HTTPStatus.FOUND
-    assert response.url.startswith("/admin/login/?next=/books/open-library/")
