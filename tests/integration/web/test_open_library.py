@@ -3,6 +3,7 @@ from urllib.error import URLError
 
 import pytest
 from django.contrib.messages import get_messages
+from django.test import Client
 
 from erudite.links.db.django.models import Author, Book, Decision, Sync
 from erudite.pacts import CandidatesDTO
@@ -179,6 +180,19 @@ def test_a_pick_writes_the_work_to_the_book(browser, book, *, open_library):
     assert [(sync.book, sync.sync_type) for sync in Sync.objects.all()] == [
         (book, "open_library")
     ]
+
+
+def test_a_pick_without_the_csrf_token_changes_nothing(book, *, open_library):
+    # The default test client skips the CSRF check.
+    stranger = Client(enforce_csrf_checks=True)
+    open_library.searches = {f"key:/works/{FOX_ID}": [FOX]}
+
+    response = stranger.post(_url(book), {"work": FOX_ID})
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    assert not open_library.requests
+    book.refresh_from_db()
+    assert book.title == "mr fox 2"
 
 
 def test_a_pick_leaves_a_waiting_decision_only_what_it_did_not_write(
