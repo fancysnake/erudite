@@ -1,7 +1,6 @@
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -40,7 +39,6 @@ def _after(book_id: int, queue: list[int]) -> str:
     return _picker(queue)
 
 
-@staff_member_required
 @require_GET
 def open_library_queue(request: RootRequest) -> HttpResponse:
     """Open the picker for the first selected book; the rest wait in its queue."""
@@ -62,8 +60,6 @@ def _pick(request: RootRequest, book_id: int, *, after: str) -> HttpResponse:
     return redirect(after)
 
 
-# A pick changes a book: the picker asks for the login the admin asks for.
-@staff_member_required
 @require_http_methods(["GET", "POST"])
 def open_library(request: RootRequest, book_id: int) -> HttpResponse:
     """Show the picker of a book and the works found; a POST picks one of them."""
