@@ -95,9 +95,12 @@
           {% endfor %}
         </tbody>
       </table>
-      <div class="selection-bar">
+      <div class="selection-bar actions">
         <button class="button--primary" type="submit">
           {% translate "Find the selected books on Open Library" %}
+        </button>
+        <button type="submit" formaction="{% url 'classify_queue' %}">
+          {% translate "Classify the selected books from their files" %}
         </button>
       </div>
     </form>

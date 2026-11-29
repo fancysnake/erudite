@@ -1,10 +1,13 @@
 """Files in a directory on this machine, opened for reading only."""
 
 import hashlib
+import posixpath
 import re
 import zipfile
 import zlib
+from html.parser import HTMLParser
 from typing import TYPE_CHECKING, override
+from urllib.parse import unquote
 
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
@@ -14,6 +17,7 @@ from pypdf.errors import PyPdfError
 from erudite.pacts import BookFileMetadata, DiskBookFilesProtocol, FileScanError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
     from xml.etree.ElementTree import Element
 
@@ -23,6 +27,12 @@ _ISBN13 = re.compile(r"97[89]\d{10}")
 _ISBN_PREFIX = re.compile(r"^(urn:)?isbn:", re.IGNORECASE)
 _CONTAINER = "META-INF/container.xml"
 _OCF = "{urn:oasis:names:tc:opendocument:xmlns:container}"
+_OPF = "{http://www.idpf.org/2007/opf}"
+# The pages that name a book are its first ones and its last: the title page,
+# the copyright page, the colophon. A page of an EPUB may be a whole chapter.
+_FIRST_PAGES = 5
+_LAST_PAGES = 2
+_PAGE_CHARS = 2000
 
 
 def _nothing() -> BookFileMetadata:
@@ -50,20 +60,27 @@ def _xml(archive: zipfile.ZipFile, name: str) -> Element | None:
     return ElementTree.fromstring(data)
 
 
-def _package(archive: zipfile.ZipFile) -> Element | None:
-    """Return the package document that the container names; it holds the metadata."""
+def _package(archive: zipfile.ZipFile) -> tuple[str, Element] | None:
+    """Return the name and the content of the package document.
+
+    The container names it; it holds the metadata and the order of the pages.
+    """
     if (container := _xml(archive, _CONTAINER)) is None:
         return None
     if (rootfile := container.find(f".//{_OCF}rootfile")) is None:
         return None
-    return _xml(archive, rootfile.get("full-path", ""))
+    name = rootfile.get("full-path", "")
+    if (package := _xml(archive, name)) is None:
+        return None
+    return name, package
 
 
 def _epub(path: Path) -> BookFileMetadata:
     with zipfile.ZipFile(path) as archive:
-        package = _package(archive)
-    if package is None:
+        found = _package(archive)
+    if found is None:
         return _nothing()
+    _name, package = found
 
     def texts(tag: str) -> list[str]:
         found = (_squeeze(node.text) for node in package.iter(_DUBLIN_CORE + tag))
@@ -97,8 +114,62 @@ def _pdf(path: Path) -> BookFileMetadata:
     )
 
 
+class _Text(HTMLParser):
+    """Collects the text of an HTML page, without its scripts and styles."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._unread = 0
+
+    @override
+    def handle_starttag(self, tag: str, _attrs: list[tuple[str, str | None]]) -> None:
+        self._unread += tag in {"script", "style"}
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        self._unread -= tag in {"script", "style"}
+
+    @override
+    def handle_data(self, data: str) -> None:
+        if not self._unread:
+            self.parts.append(data)
+
+
+def _ends[T](pages: Sequence[T]) -> list[T]:
+    if len(pages) <= _FIRST_PAGES + _LAST_PAGES:
+        return list(pages)
+    return [*pages[:_FIRST_PAGES], *pages[-_LAST_PAGES:]]
+
+
+def _epub_pages(path: Path) -> list[str]:
+    with zipfile.ZipFile(path) as archive:
+        if (found := _package(archive)) is None:
+            return []
+        name, package = found
+        files = {i.get("id"): i.get("href", "") for i in package.iter(f"{_OPF}item")}
+        # The spine puts the pages in reading order.
+        spine = [
+            files[ref.get("idref")]
+            for ref in package.iter(f"{_OPF}itemref")
+            if ref.get("idref") in files
+        ]
+        pages = []
+        for href in _ends(spine):
+            page = archive.read(posixpath.join(posixpath.dirname(name), unquote(href)))
+            parser = _Text()
+            parser.feed(page.decode(errors="replace"))
+            pages.append(" ".join(parser.parts))
+    return pages
+
+
+def _pdf_pages(path: Path) -> list[str]:
+    return [page.extract_text() for page in _ends(PdfReader(path).pages)]
+
+
 # What each parser raises for a damaged file, beyond the OSError of a failed read.
 _EPUB_ERRORS = (
+    KeyError,
     zipfile.BadZipFile,
     zlib.error,
     EOFError,
@@ -107,6 +178,10 @@ _EPUB_ERRORS = (
 )
 _PDF_ERRORS = (PyPdfError, ValueError, KeyError, TypeError)
 _READERS = {".epub": (_epub, _EPUB_ERRORS), ".pdf": (_pdf, _PDF_ERRORS)}
+_PAGE_READERS = {
+    ".epub": (_epub_pages, _EPUB_ERRORS),
+    ".pdf": (_pdf_pages, _PDF_ERRORS),
+}
 
 
 def _by_hash(directory: Path) -> dict[str, Path]:
@@ -144,6 +219,19 @@ class DiskBookFiles(DiskBookFilesProtocol):
         except OSError as exc:
             msg = f"{path}: {exc}"
             raise FileScanError(msg) from exc
+
+    @override
+    def pages(self, path: Path) -> str:
+        if (found := _PAGE_READERS.get(path.suffix.lower())) is None:
+            return ""
+        reader, damaged = found
+        try:
+            pages = reader(path)
+        except (*damaged, OSError):
+            return ""
+        return "\n\n".join(
+            text for page in pages if (text := _squeeze(page)[:_PAGE_CHARS])
+        )
 
     @override
     def exists(self, path: Path) -> bool:

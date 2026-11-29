@@ -76,6 +76,31 @@ curl http://localhost:11434/api/version
 Ollama uses a graphics card if the machine has one and the processor if not;
 on the processor each file takes longer.
 
+Download the model the app asks, about 3 GB:
+
+```sh
+ollama pull gemma3:4b
+```
+
+To use another model, or an Ollama on another port, set `OLLAMA_MODEL` and
+`OLLAMA_HOST` (default `localhost:11434`) in the environment of the app. The
+page text goes to that address, so keep it on this machine.
+
+## Classify a book from its file
+
+A scanned file that carries no metadata gives a book only its file name as a
+title. On the home page, select such books and choose "Classify the selected
+books from their files"; the page of a book has the same link for one book.
+
+The local model reads the first and the last pages of the file and proposes a
+title and authors. An ISBN comes from the page text itself, not from the model.
+The proposal shows beside what the book holds. Tick the fields to accept; the
+book keeps the rest. Nothing is written before you accept, and the selected
+books come one after another.
+
+A file of page images holds no text, and the page says so. A proposal you leave
+without a decision waits: the page shows it again, and so does the admin.
+
 ## Work on it
 
 ```sh

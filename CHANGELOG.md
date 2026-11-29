@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning].
 
 ### Added
 
+- "Classify from the file" on the page of a book, and for the books selected on
+  the home page, lets a local model in Ollama read the first and the last pages
+  of the book's file. It proposes a title and authors; an ISBN comes from the
+  page text. The proposal waits as a decision on a page of the app, where the
+  user accepts all fields, some or none. Selected books come one after another,
+  each with a skip. The sync log records each classification, and the home page
+  filters by it. `OLLAMA_MODEL` and `OLLAMA_HOST` choose the model and where it
+  runs.
 - "Find on Open Library" on the page of a book, and for the books selected on
   the home page, opens a page that searches Open Library with text the user can
   change. One pick gives the book the title, authors, description and cover of

@@ -22,6 +22,7 @@ _SYNC_LABELS = {
     SyncType.GOODREADS: _("Goodreads import"),
     SyncType.FILE: _("File scan"),
     SyncType.OPEN_LIBRARY: _("Open Library"),
+    SyncType.CLASSIFICATION: _("Classification"),
 }
 _SYNC_CHOICES = [(sync.value, _SYNC_LABELS[sync]) for sync in SyncType]
 

@@ -1,6 +1,7 @@
 """Business logic: services over the protocols in pacts."""
 
 import math
+import re
 from typing import TYPE_CHECKING, override
 from urllib.parse import urlsplit, urlunsplit
 
@@ -12,7 +13,10 @@ from erudite.pacts import (
     BookListDTO,
     BookSource,
     CandidatesDTO,
+    ChangeDTO,
     ClassificationServiceProtocol,
+    ClassifyOutcome,
+    DecisionDTO,
     DownloadError,
     LibraryServiceProtocol,
     NotFoundError,
@@ -26,9 +30,10 @@ from erudite.pacts import (
     VendorServiceProtocol,
     WorkServiceProtocol,
 )
-from erudite.specs import WORK_ID
+from erudite.specs import ISBN_IN_TEXT, WORK_ID
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
     from erudite.pacts import (
@@ -39,6 +44,7 @@ if TYPE_CHECKING:
         DiskBookFilesProtocol,
         GoodreadsExportProtocol,
         IgnoredExtensionsProtocol,
+        LocalModelProtocol,
         OpenLibraryProtocol,
         SyncRepositoryProtocol,
         TransactionProtocol,
@@ -153,34 +159,134 @@ class BookFilesService(BookFilesServiceProtocol):
         )
 
 
+def _new(held: BookFieldsData, proposal: BookFieldsData) -> BookFieldsData:
+    """Return the values of `proposal` that differ from what the book holds."""
+    new = proposal.copy()
+    if "authors" in new:
+        # Trimmed, each name once in first place, none empty.
+        names = (name.strip() for name in new["authors"])
+        new["authors"] = list({name: None for name in names if name})
+    for name in BOOK_FIELDS:
+        # An empty value proposes nothing; a value the book holds changes nothing.
+        if name in new and (not new[name] or new[name] == held.get(name)):
+            del new[name]
+    return new
+
+
+def _is_isbn13(digits: str) -> bool:
+    return (
+        digits.isdecimal()
+        and digits.startswith(("978", "979"))
+        and sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(digits)) % 10 == 0
+    )
+
+
+def _is_isbn10(digits: str) -> bool:
+    values = (10 if d == "X" else int(d) for d in digits)
+    return sum((10 - i) * value for i, value in enumerate(values)) % 11 == 0
+
+
+def _isbns(text: str) -> BookFieldsData:
+    """Return the first ISBN of each length that `text` prints.
+
+    A number whose check digit is wrong is not an ISBN.
+    """
+    found = BookFieldsData()
+    for match in ISBN_IN_TEXT.finditer(text):
+        printed: str = match[1]
+        digits = re.sub(r"[^\dX]", "", printed.upper())
+        if len(digits) == len("9780552131063") and _is_isbn13(digits):
+            found.setdefault("isbn13", digits)
+        elif len(digits) == len("0552131067") and _is_isbn10(digits):
+            found.setdefault("isbn10", digits)
+    return found
+
+
+def _frozen(value: str | list[str]) -> str | tuple[str, ...]:
+    return tuple(value) if isinstance(value, list) else value
+
+
 class ClassificationService(ClassificationServiceProtocol):
     def __init__(
-        self, *, books: BookRepositoryProtocol, decisions: DecisionRepositoryProtocol
+        self,
+        *,
+        books: BookRepositoryProtocol,
+        decisions: DecisionRepositoryProtocol,
+        syncs: SyncRepositoryProtocol,
+        disk: DiskBookFilesProtocol,
+        model: LocalModelProtocol,
+        transaction: TransactionProtocol,
     ) -> None:
         self._books = books
         self._decisions = decisions
+        self._syncs = syncs
+        self._disk = disk
+        self._model = model
+        self._transaction = transaction
 
     @override
     def propose(self, book_id: int, proposal: BookFieldsData) -> ProposalOutcome:
         if self._decisions.exists(book_id):
             return ProposalOutcome.ALREADY_WAITING
-        held = self._books.fields(book_id)
-        new = proposal.copy()
-        if "authors" in new:
-            # Trimmed, each name once in first place, none empty.
-            names = (name.strip() for name in new["authors"])
-            new["authors"] = list({name: None for name in names if name})
-        for name in BOOK_FIELDS:
-            # An empty value proposes nothing; a value the book holds changes nothing.
-            if name in new and (not new[name] or new[name] == held.get(name)):
-                del new[name]
-        if not new:
+        if not (new := _new(self._books.fields(book_id), proposal)):
             return ProposalOutcome.NOTHING_NEW
         if self._books.fill_empty(book_id, new):
             return ProposalOutcome.FILLED
         if self._decisions.create(book_id, new):
             return ProposalOutcome.WAITING
         return ProposalOutcome.ALREADY_WAITING
+
+    @override
+    def decision(self, book_id: int) -> DecisionDTO:
+        held = self._books.fields(book_id)
+        proposed = self._decisions.get(book_id) or BookFieldsData()
+        return DecisionDTO(
+            book_id=book_id,
+            title=held.get("title", ""),
+            authors=tuple(held.get("authors", [])),
+            changes=tuple(
+                ChangeDTO(
+                    name=name,
+                    held=_frozen(held.get(name, "")),
+                    proposed=_frozen(proposed[name]),
+                )
+                for name in BOOK_FIELDS
+                if name in proposed
+            ),
+        )
+
+    @override
+    def classify(self, book_id: int) -> ClassifyOutcome:
+        held = self._books.fields(book_id)
+        if self._decisions.exists(book_id):
+            return ClassifyOutcome.ALREADY_WAITING
+        if not (paths := self._books.files(book_id)):
+            return ClassifyOutcome.NO_FILE
+        pages = next((text for path in paths if (text := self._disk.pages(path))), "")
+        new = BookFieldsData()
+        if pages:
+            # The model can invent digits: an ISBN is taken from the text only.
+            new = _new(held, {**self._model.details(pages), **_isbns(pages)})
+        with self._transaction.atomic():
+            self._syncs.record(book_id, SyncType.CLASSIFICATION)
+            # The model can be wrong: nothing is filled without the user.
+            if new and not self._decisions.create(book_id, new):
+                return ClassifyOutcome.ALREADY_WAITING
+        if not pages:
+            return ClassifyOutcome.NO_TEXT
+        return ClassifyOutcome.WAITING if new else ClassifyOutcome.NOTHING_NEW
+
+    @override
+    def decide(self, book_id: int, accepted: Collection[str]) -> None:
+        with self._transaction.atomic():
+            if (values := self._decisions.get(book_id)) is None:
+                msg = f"No decision waits for book {book_id}."
+                raise NotFoundError(msg)
+            for name in BOOK_FIELDS:
+                if name in values and name not in accepted:
+                    del values[name]
+            self._books.fill(book_id, values)
+            self._decisions.delete(book_id)
 
 
 def _first_visit(held: BookFieldsData) -> tuple[str, list[str]]:

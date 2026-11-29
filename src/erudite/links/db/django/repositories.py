@@ -123,6 +123,13 @@ class BookRepository(BookRepositoryProtocol):
         return {key: Path(path) for key, path in rows.values_list("key", "path")}
 
     @override
+    def files(self, book_id: int) -> list[Path]:
+        rows = RawBook.objects.filter(source=BookSource.FILE, book_id=book_id)
+        return [
+            Path(path) for path in rows.order_by("path").values_list("path", flat=True)
+        ]
+
+    @override
     def create(self, books: list[RawBookData]) -> None:
         with transaction.atomic():
             created = Book.objects.bulk_create(
@@ -226,6 +233,19 @@ class DecisionRepository(DecisionRepositoryProtocol):
             book_id=book_id, defaults={"proposed": proposed}
         )
         return created
+
+    @override
+    def get(self, book_id: int) -> BookFieldsData | None:
+        proposed: BookFieldsData | None = (
+            Decision.objects.filter(book_id=book_id)
+            .values_list("proposed", flat=True)
+            .first()
+        )
+        return proposed
+
+    @override
+    def delete(self, book_id: int) -> None:
+        Decision.objects.filter(book_id=book_id).delete()
 
     @override
     def drop_fields(self, book_id: int, names: Collection[str]) -> None:

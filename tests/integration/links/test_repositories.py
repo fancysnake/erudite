@@ -463,6 +463,31 @@ def test_the_sync_counts_are_the_books_each_sync_reached_once():
     assert SyncRepository().counts() == {SyncType.OPEN_LIBRARY: 2, SyncType.FILE: 1}
 
 
+def test_the_files_of_a_book_are_the_paths_of_its_file_raw_books_in_order():
+    BookRepository().create([DUNE_FILE, MORT_FILE])
+    mort, dune = Book.objects.get(title="Mort"), Book.objects.get(title="dune")
+    RawBook.objects.filter(key="aa").update(book=dune)
+
+    assert BookRepository().files(dune.pk) == [
+        Path("/books/dune.pdf"),
+        Path("/books/mort.epub"),
+    ]
+    assert not BookRepository().files(mort.pk)
+
+
+def test_a_waiting_decision_is_given_and_removed():
+    book = _mort()
+    repository = DecisionRepository()
+    assert repository.get(book.pk) is None
+
+    repository.create(book.pk, {"title": "Mort!", "authors": ["Terry Pratchett"]})
+
+    assert repository.get(book.pk) == {"title": "Mort!", "authors": ["Terry Pratchett"]}
+    repository.delete(book.pk)
+    assert repository.get(book.pk) is None
+    assert not Decision.objects.exists()
+
+
 def test_a_second_decision_for_a_book_is_not_stored_and_the_first_stays():
     book = _mort()
     repository = DecisionRepository()

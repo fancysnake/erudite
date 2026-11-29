@@ -91,6 +91,7 @@ def test_the_sync_progress_counts_the_books_each_sync_reached():
         SyncProgressDTO(sync=SyncType.GOODREADS, done=0, total=5),
         SyncProgressDTO(sync=SyncType.FILE, done=0, total=5),
         SyncProgressDTO(sync=SyncType.OPEN_LIBRARY, done=2, total=5),
+        SyncProgressDTO(sync=SyncType.CLASSIFICATION, done=0, total=5),
     )
 
 
