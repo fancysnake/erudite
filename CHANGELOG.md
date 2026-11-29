@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning].
   change. One pick gives the book the title, authors, description and cover of
   the work, and keeps the id of the work. Selected books come one after another,
   each with a skip. Nothing is saved before a pick, and an ISBN is never
-  written. The page asks for the admin login.
+  written.
 - The home page lists the books, with a search by title, author or series, and
   10, 25, 50 or 100 books per page.
 - A book has its own page with its cover, authors, series, reading status,
