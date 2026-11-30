@@ -1,22 +1,22 @@
 // Sandbox profile for running erudite itself (not for running the toolchain).
-//
-//   cp fence.erudite.example.jsonc fence.erudite.jsonc   # then set the book directory
-//   fence --settings fence.erudite.jsonc -p 8020 -- mise run start
-//   fence --settings fence.erudite.jsonc -- mise exec -- django-admin scan_files ~/books
-//
-// erudite never writes to a book file. This profile makes the kernel hold that
-// rule: the book directory is readable and nothing more.
+// The README shows the commands.
 //
 // Deliberately NOT named fence.jsonc: fence auto-discovers that name from the
 // cwd upwards, so it would also govern every other fence run started here.
 {
   "network": {
     // The dev server listens on localhost. The port itself is not a setting:
-    // pass it with -p, as in the commands above.
+    // pass it with -p, as in the README.
     "allowLocalBinding": true,
 
-    // The Open Library picker and its cover images. Nothing else leaves the machine.
-    "allowedDomains": ["openlibrary.org", "covers.openlibrary.org"]
+    // The Open Library picker and its cover images, which redirect to
+    // archive.org. Every other host is blocked.
+    "allowedDomains": [
+      "openlibrary.org",
+      "covers.openlibrary.org",
+      "archive.org",
+      "*.archive.org"
+    ]
   },
 
   "filesystem": {
@@ -25,37 +25,28 @@
     "defaultDenyRead": true,
 
     "allowRead": [
-      // The book directory. Change this to yours. It is not in allowWrite,
-      // so it is read-only.
-      "~/books",
-
       // The repository: code, .venv, db.sqlite3, media.
       ".",
 
       // mise and the Python it installs.
       "~/.local/bin/mise",
       "~/.config/mise",
-      "~/.local/share",
-      "~/.local/state",
-      "~/.cache"
+      "~/.local/share/mise",
+      "~/.local/state/mise",
+      "~/.cache/mise"
     ],
 
     "allowWrite": [
       // db.sqlite3, media and .venv live in the repository.
       ".",
 
-      // Cache and data directories: mise, poetry, pip.
-      "~/.cache",
-      "~/.cache/**",
-      "~/.local/share",
-      "~/.local/share/**",
-      "~/.local/state",
-      "~/.local/state/**",
+      // mise's own data, state and cache.
+      "~/.local/share/mise",
+      "~/.local/state/mise",
+      "~/.cache/mise",
 
       // SQLite and Python put temp files here.
       "/tmp"
-    ],
-
-    "denyWrite": []
+    ]
   }
 }
