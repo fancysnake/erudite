@@ -149,6 +149,46 @@ class BookSummaryDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReadingDTO:
+    """How the user rated the book, and when they added and read it."""
+
+    rating: int | None
+    date_added: dt.date | None
+    date_read: dt.date | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RawDetailsDTO:
+    """What a source says a book is; empty where the source says nothing.
+
+    `status` is the label of the reading status.
+    """
+
+    title: str
+    authors: tuple[str, ...]
+    isbn10: str
+    isbn13: str
+    series: str
+    series_position: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RawBookDTO:
+    """A raw book as the page of its book shows it.
+
+    `source` is the label of the source. `key` is the name the source has for
+    the book. `path` is empty unless the raw book is a file.
+    """
+
+    source: str
+    key: str
+    path: str
+    details: RawDetailsDTO
+    reading: ReadingDTO
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BookDTO:
     """A book as its page shows it; empty where the book holds nothing."""
 
@@ -157,6 +197,8 @@ class BookDTO:
     # The address of the cover image.
     cover_url: str
     open_library_work: str
+    reading: ReadingDTO
+    raw_books: tuple[RawBookDTO, ...]
 
 
 # The numbers of books a page of the book list may show; the first is the default.
@@ -313,6 +355,15 @@ class BookRepositoryProtocol(Protocol):
         waits for it.
         """
 
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        """Move what the other books hold to the book and remove them, or do none.
+
+        The raw books and the sync log entries move. A decision that waits for
+        one of the other books goes with it, and so does its cover image.
+        `book_id` must not be one of `other_ids`. `NotFoundError` if the library
+        lacks one of the books.
+        """
+
 
 class SyncRepositoryProtocol(Protocol):
     """The sync log."""
@@ -380,6 +431,14 @@ class LibraryServiceProtocol(Protocol):
 
     def import_goodreads(self, path: Path) -> SyncSummaryDTO:
         """Add the books of the export at `path` that the library does not hold."""
+
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        """Merge the other books into the book, which keeps all its own values.
+
+        The raw books and the sync log entries of the other books move to the
+        book, and the other books are removed. `NotFoundError` if there is no
+        other book, or the library lacks one of the books.
+        """
 
 
 class BookFilesServiceProtocol(Protocol):

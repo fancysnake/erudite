@@ -2,6 +2,7 @@ import datetime as dt
 from pathlib import Path
 
 import pytest
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, connection
 from django.test.utils import CaptureQueriesContext
 
@@ -24,6 +25,7 @@ from erudite.pacts import (
     BookSource,
     BookSummaryDTO,
     NotFoundError,
+    ReadingDTO,
     ReadingStatus,
     SyncType,
 )
@@ -398,6 +400,8 @@ def test_a_book_is_given_with_its_description_cover_and_work():
         description="Death takes an apprentice.",
         cover_url=f"/media/covers/{book.pk}.jpg",
         open_library_work="OL1W",
+        reading=ReadingDTO(rating=None, date_added=None, date_read=None),
+        raw_books=(),
     )
     assert not BookRepository().get(Book.objects.create(title="dune").pk).cover_url
 
@@ -513,3 +517,52 @@ def test_dropping_fields_of_a_book_without_a_decision_changes_nothing():
     DecisionRepository().drop_fields(book.pk, {"title"})
 
     assert not Decision.objects.exists()
+
+
+@pytest.fixture(name="duplicates")
+def duplicates_fixture():
+    """Return Mort from Goodreads and Mort from a file, each a book of its own."""
+    BookRepository().create([MORT_BOOK, MORT_FILE])
+    return Book.objects.get(isbn13="9780552131063"), Book.objects.get(isbn13="")
+
+
+@pytest.mark.usefixtures("media")
+def test_a_merge_moves_what_the_other_books_hold_and_removes_them(duplicates):
+    kept, other = duplicates
+    BookRepository().fill(kept.pk, {"title": "Mort!"})
+    Decision.objects.create(book=other, proposed={"title": "Mort?"})
+    other.cover.save("mort.jpg", ContentFile(b"a JPEG"))
+    cover = Path(other.cover.path)
+
+    BookRepository().merge(kept.pk, {other.pk})
+
+    assert list(Book.objects.values_list("pk", "title", "status")) == [
+        (kept.pk, "Mort!", ReadingStatus.READ)
+    ]
+    assert list(
+        RawBook.objects.order_by("source").values_list("source", "key", "book", "title")
+    ) == [
+        (BookSource.FILE, "aa", kept.pk, "Mort"),
+        (BookSource.GOODREADS, "386372", kept.pk, "Mort"),
+    ]
+    assert sorted(Sync.objects.values_list("book", "sync_type")) == [
+        (kept.pk, SyncType.FILE),
+        (kept.pk, SyncType.GOODREADS),
+    ]
+    assert not Decision.objects.exists()
+    assert not cover.exists()
+
+
+@pytest.mark.usefixtures("media")
+@pytest.mark.parametrize("missing", ("kept", "other"))
+def test_a_merge_with_a_book_the_library_lacks_changes_nothing(duplicates, missing):
+    kept, other = duplicates
+    other.cover.save("mort.jpg", ContentFile(b"a JPEG"))
+    books = (404, {other.pk}) if missing == "kept" else (kept.pk, {other.pk, 404})
+
+    with pytest.raises(NotFoundError):
+        BookRepository().merge(*books)
+
+    assert Book.objects.count() == len(duplicates)
+    assert set(RawBook.objects.values_list("book", flat=True)) == {kept.pk, other.pk}
+    assert Path(other.cover.path).exists()

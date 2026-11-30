@@ -29,6 +29,9 @@ from erudite.pacts import (
     NotFoundError,
     PickedWorkData,
     RawBookData,
+    RawBookDTO,
+    RawDetailsDTO,
+    ReadingDTO,
     SyncRepositoryProtocol,
     SyncType,
 )
@@ -62,6 +65,14 @@ def _book(book_id: int) -> Book:
     except Book.DoesNotExist as exc:
         msg = f"The library has no book {book_id}."
         raise NotFoundError(msg) from exc
+
+
+def _reading(details: BookDetails) -> ReadingDTO:
+    return ReadingDTO(
+        rating=details.rating,
+        date_added=details.date_added,
+        date_read=details.date_read,
+    )
 
 
 def _summary(book: Book) -> BookSummaryDTO:
@@ -111,6 +122,25 @@ class BookRepository(BookRepositoryProtocol):
             description=book.description,
             cover_url=book.cover.url if book.cover else "",
             open_library_work=book.open_library_work,
+            reading=_reading(book),
+            raw_books=tuple(
+                RawBookDTO(
+                    source=str(raw.get_source_display()),
+                    key=raw.key,
+                    path=raw.path,
+                    details=RawDetailsDTO(
+                        title=raw.title,
+                        authors=tuple(raw.authors),
+                        isbn10=raw.isbn10,
+                        isbn13=raw.isbn13,
+                        series=raw.series,
+                        series_position=raw.series_position,
+                        status=str(raw.get_status_display()),
+                    ),
+                    reading=_reading(raw),
+                )
+                for raw in book.raw_books.order_by("source", "title", "key")
+            ),
         )
 
     @override
@@ -200,6 +230,22 @@ class BookRepository(BookRepositoryProtocol):
                 return False
             self.fill(book_id, values)
         return True
+
+    @override
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        with transaction.atomic():
+            _book(book_id)
+            others = Book.objects.filter(pk__in=other_ids)
+            if others.count() != len(set(other_ids)):
+                msg = "The library lacks a book of the merge."
+                raise NotFoundError(msg)
+            covers = [book.cover for book in others if book.cover]
+            RawBook.objects.filter(book__in=others).update(book_id=book_id)
+            Sync.objects.filter(book__in=others).update(book_id=book_id)
+            others.delete()
+        # A failed merge keeps its books, so their images go only after it.
+        for cover in covers:
+            cover.delete(save=False)
 
 
 class SyncRepository(SyncRepositoryProtocol):
