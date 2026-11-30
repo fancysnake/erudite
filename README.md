@@ -19,6 +19,22 @@ mise run start
 Open <http://localhost:8020>. The admin is at `/admin/`; create a login with
 `mise run dj createsuperuser`.
 
+## Run it sandboxed
+
+With [fence](https://github.com/fencesandbox/fence), the kernel stops erudite
+from writing to a book file. From the repository directory, start the app or
+scan your books:
+
+```sh
+fence --settings fence.erudite.example.jsonc -p 8020 -- mise run start
+fence --settings fence.erudite.example.jsonc --expose-host-path ~/Books -- mise run dj scan_files ~/Books
+```
+
+`--expose-host-path` makes the book directory readable and not writable. Keep
+that directory outside the repository and `/tmp`, because the profile lets
+erudite write there. The profile blocks every host except Open Library and
+archive.org.
+
 ## Import your Goodreads library
 
 Export it at <https://www.goodreads.com/review/import>, then:
