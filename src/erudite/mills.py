@@ -148,14 +148,16 @@ class BookFilesService(BookFilesServiceProtocol):
 
     def _raw_book(self, content_hash: str, path: Path) -> RawBookData:
         metadata = self._disk.read(path)
+        isbn10, isbn13 = metadata["isbn10"], metadata["isbn13"]
         return RawBookData(
             source=BookSource.FILE,
             key=content_hash,
             title=metadata["title"] or path.stem,
             authors=metadata["authors"],
             path=path,
-            isbn10=metadata["isbn10"],
-            isbn13=metadata["isbn13"],
+            # A number whose check digit is wrong is not an ISBN.
+            isbn10=isbn10 if _is_isbn10(isbn10) else "",
+            isbn13=isbn13 if _is_isbn13(isbn13) else "",
         )
 
 
@@ -263,18 +265,19 @@ class ClassificationService(ClassificationServiceProtocol):
         if not (paths := self._books.files(book_id)):
             return ClassifyOutcome.NO_FILE
         pages = next((text for path in paths if (text := self._disk.pages(path))), "")
-        new = BookFieldsData()
-        if pages:
-            # The model can invent digits: an ISBN is taken from the text only.
-            new = _new(held, {**self._model.details(pages), **_isbns(pages)})
+        if not pages:
+            self._syncs.record(book_id, SyncType.CLASSIFICATION)
+            return ClassifyOutcome.NO_TEXT
+        # The model can invent digits: an ISBN is taken from the text only.
+        new = _new(held, {**self._model.details(pages), **_isbns(pages)})
         with self._transaction.atomic():
             self._syncs.record(book_id, SyncType.CLASSIFICATION)
+            if not new:
+                return ClassifyOutcome.NOTHING_NEW
             # The model can be wrong: nothing is filled without the user.
-            if new and not self._decisions.create(book_id, new):
+            if not self._decisions.create(book_id, new):
                 return ClassifyOutcome.ALREADY_WAITING
-        if not pages:
-            return ClassifyOutcome.NO_TEXT
-        return ClassifyOutcome.WAITING if new else ClassifyOutcome.NOTHING_NEW
+        return ClassifyOutcome.WAITING
 
     @override
     def decide(self, book_id: int, accepted: Collection[str]) -> None:

@@ -132,3 +132,12 @@ def test_a_copy_of_a_known_file_leaves_the_stored_path_alone():
 
     disk.exists.assert_called_once_with(old)
     books.move_file.assert_not_called()
+
+
+def test_a_file_isbn_whose_check_digit_is_wrong_is_left_out():
+    metadata = {**MORT_METADATA, "isbn10": "0552131068", "isbn13": "9780552131064"}
+    service, books, _ = _scanner(found={"aa": MORT_FILE}, metadata=metadata)
+
+    service.scan(SHELF)
+
+    books.create.assert_called_once_with([{**MORT_BOOK, "isbn10": "", "isbn13": ""}])

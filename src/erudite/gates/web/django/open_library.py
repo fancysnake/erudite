@@ -6,8 +6,7 @@ from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_http_methods
 
-from erudite.gates.web.django.queue import after as after_book
-from erudite.gates.web.django.queue import book_ids, first_page
+from erudite.gates.web.django.queue import book_ids, first_page, next_page
 from erudite.pacts import NotFoundError, OpenLibraryError
 
 if TYPE_CHECKING:
@@ -47,7 +46,7 @@ def open_library(request: RootRequest, book_id: int) -> HttpResponse:
     if (queue := book_ids(request.GET.getlist("queue"))) is None:
         msg = "The queue holds an item that is not a book number."
         raise Http404(msg)
-    after = after_book("open_library", book_id, queue=queue)
+    after = next_page("open_library", book_id, queue=queue)
     if request.method == "POST":
         return _pick(request, book_id, after=after)
     # The page shows at once; HTMX then asks for the works, and only that

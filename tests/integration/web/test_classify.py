@@ -5,6 +5,7 @@ import pytest
 from django.contrib.messages import get_messages
 from django.test import Client
 
+from erudite.gates.web.django.classify import Row
 from erudite.links.db.django.models import Author, Book, Decision, RawBook, Sync
 from erudite.pacts import ChangeDTO, DecisionDTO
 from tests.book_files import write_pdf, write_text_pdf
@@ -18,12 +19,11 @@ TEMPLATES = [
 ]
 READING = ["erudite/pages/classify.html", "erudite/base.html"]
 DECISION = "erudite/parts/decision.html"
-HTMX = {"HX-Request": "true"}
 PROPOSED = {"title": "Dune", "authors": ["Frank Herbert"], "isbn13": "9780441172719"}
 ROWS = [
-    ("title", "Title", "scan_0042", "Dune"),
-    ("authors", "Authors", "—", "Frank Herbert"),
-    ("isbn13", "ISBN-13", "—", "9780441172719"),
+    Row(name="title", label="Title", held="scan_0042", proposed="Dune"),
+    Row(name="authors", label="Authors", held="—", proposed="Frank Herbert"),
+    Row(name="isbn13", label="ISBN-13", held="—", proposed="9780441172719"),
 ]
 
 
@@ -42,6 +42,10 @@ def book_fixture(tmp_path):
 
 def _url(book, query=""):
     return f"/books/{book.pk}/classify/{query}"
+
+
+def _read(book):
+    return f"/books/{book.pk}/classify/read/"
 
 
 def _messages(response):
@@ -68,7 +72,7 @@ def test_the_page_shows_at_once_and_posts_for_the_decision_itself(
     assert not local_model.requests
     assert not Decision.objects.exists()
     assert "“scan_0042”, with no author." in response.text
-    assert f'hx-post="/books/{book.pk}/classify/"' in response.text
+    assert f'hx-post="/books/{book.pk}/classify/read/"' in response.text
     assert 'hx-trigger="load"' in response.text
     assert "X-CSRFToken" in response.text
     assert "The local model reads the file…" in response.text
@@ -89,7 +93,7 @@ def test_the_page_keeps_the_queue_and_offers_a_skip(browser, book, *, local_mode
     assert response.context["after"] == "/books/5/classify/?queue=6"
     assert not local_model.requests
     assert "“scan_0042” by Herbert." in response.text
-    assert f'hx-post="/books/{book.pk}/classify/?queue=5&amp;queue=6"' in response.text
+    assert f'hx-post="/books/{book.pk}/classify/read/"' in response.text
     assert '<a href="/books/5/classify/?queue=6">Skip this book</a>' in response.text
 
 
@@ -120,7 +124,7 @@ def test_the_page_shows_a_waiting_decision_without_asking_the_model(
 def test_the_model_reads_the_file_and_its_proposal_waits_as_a_decision(
     browser, book, *, local_model
 ):
-    response = browser.post(_url(book, "?queue=5"), headers=HTMX)
+    response = browser.post(_read(book))
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [DECISION]
@@ -140,10 +144,11 @@ def test_the_model_reads_the_file_and_its_proposal_waits_as_a_decision(
     assert "<html" not in response.text
     assert '<form method="post">' in response.text
     assert "csrfmiddlewaretoken" in response.text
-    for name, label, held, proposed in ROWS:
-        assert f'name="accept"\n                     value="{name}"' in response.text
-        assert f'<label for="accept-{name}">{label}</label>' in response.text
-        assert f"<td>{held}</td>\n            <td>{proposed}</td>" in response.text
+    text = response.text
+    for row in ROWS:
+        assert f'name="accept"\n                     value="{row.name}"' in text
+        assert f'<label for="accept-{row.name}">{row.label}</label>' in text
+        assert f"<td>{row.held}</td>\n            <td>{row.proposed}</td>" in text
     assert "Accept the ticked fields" in response.text
     assert "Read the file again" not in response.text
 
@@ -167,7 +172,7 @@ def test_a_run_that_leaves_no_decision_says_why(
     else:
         RawBook.objects.all().delete()
 
-    response = browser.post(_url(book), headers=HTMX)
+    response = browser.post(_read(book))
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [DECISION]
@@ -186,7 +191,7 @@ def test_a_run_says_when_the_model_gives_no_answer_and_offers_another(
 ):
     local_model.error = URLError("Connection refused")
 
-    response = browser.post(_url(book, "?queue=5"), headers=HTMX)
+    response = browser.post(_read(book))
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [DECISION]
@@ -200,7 +205,7 @@ def test_a_run_says_when_the_model_gives_no_answer_and_offers_another(
     assert not Decision.objects.exists()
     assert not Sync.objects.exists()
     assert "gave no answer" in response.text
-    assert f'hx-post="/books/{book.pk}/classify/?queue=5"' in response.text
+    assert f'hx-post="/books/{book.pk}/classify/read/"' in response.text
     assert 'hx-target="#decision"' in response.text
     assert "Read the file again" in response.text
 
@@ -241,14 +246,21 @@ def test_the_page_asks_for_no_login_and_checks_the_csrf_token(book):
 
     assert strict.get(_url(book)).status_code == HTTPStatus.OK
     assert strict.post(_url(book)).status_code == HTTPStatus.FORBIDDEN
-    assert strict.post(_url(book), headers=HTMX).status_code == HTTPStatus.FORBIDDEN
+    assert strict.post(_read(book)).status_code == HTTPStatus.FORBIDDEN
     assert Decision.objects.exists()
 
 
-@pytest.mark.parametrize("headers", ({}, HTMX))
-def test_the_page_does_not_know_a_book_the_library_lacks(browser, headers):
-    assert browser.get("/books/404/classify/").status_code == HTTPStatus.NOT_FOUND
-    response = browser.post("/books/404/classify/", headers=headers)
+@pytest.mark.parametrize(
+    ("method", "url"),
+    (
+        ("get", "/books/404/classify/"),
+        ("post", "/books/404/classify/"),
+        ("post", "/books/404/classify/read/"),
+    ),
+)
+def test_the_page_does_not_know_a_book_the_library_lacks(browser, *, method, url):
+    response = getattr(browser, method)(url)
+
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
@@ -264,6 +276,7 @@ def test_the_page_rejects_a_queue_item_that_is_no_book_number(browser, book):
 
 def test_the_page_takes_no_other_method(browser, book):
     assert browser.put(_url(book)).status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert browser.get(_read(book)).status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
 def test_the_selected_books_open_the_page_of_the_first_with_the_rest_queued(browser):

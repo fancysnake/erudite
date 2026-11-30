@@ -16,7 +16,7 @@ def first_page(page: str, queue: list[int]) -> str:
     return reverse(page, args=[first], query={"queue": rest})
 
 
-def after(page: str, book_id: int, *, queue: list[int]) -> str:
+def next_page(page: str, book_id: int, *, queue: list[int]) -> str:
     """Where a finished or skipped book leads: the next of the queue, or the book."""
     if not queue:
         return reverse("book", args=[book_id])

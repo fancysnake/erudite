@@ -99,7 +99,7 @@ book keeps the rest. Nothing is written before you accept, and the selected
 books come one after another.
 
 A file of page images holds no text, and the page says so. A proposal you leave
-without a decision waits: the page shows it again, and so does the admin.
+without a decision waits, and the page shows it again. The admin only lists it.
 
 ## Work on it
 

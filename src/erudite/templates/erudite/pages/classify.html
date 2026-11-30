@@ -24,9 +24,9 @@
   </p>
   <div id="decision"
        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-       {% if not rows %}hx-post="{{ request.get_full_path }}" hx-trigger="load"{% endif %}
+       {% if not decision.changes %}hx-post="{% url 'classify_read' decision.book_id %}" hx-trigger="load"{% endif %}
        aria-live="polite">
-    {% if rows %}
+    {% if decision.changes %}
       {% include "erudite/parts/decision.html" with note="" failure="" %}
     {% else %}
       <p class="loading">{% translate "The local model reads the file…" %}</p>

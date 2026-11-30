@@ -6,7 +6,7 @@ import re
 import zipfile
 import zlib
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.parse import unquote
 
 from defusedxml import ElementTree
@@ -17,7 +17,7 @@ from pypdf.errors import PyPdfError
 from erudite.pacts import BookFileMetadata, DiskBookFilesProtocol, FileScanError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
     from xml.etree.ElementTree import Element
 
@@ -167,20 +167,31 @@ def _pdf_pages(path: Path) -> list[str]:
     return [page.extract_text() for page in _ends(PdfReader(path).pages)]
 
 
-# What each parser raises for a damaged file, beyond the OSError of a failed read.
-_EPUB_ERRORS = (
-    KeyError,
-    zipfile.BadZipFile,
-    zlib.error,
-    EOFError,
-    ElementTree.ParseError,
-    DefusedXmlException,
-)
-_PDF_ERRORS = (PyPdfError, ValueError, KeyError, TypeError)
-_READERS = {".epub": (_epub, _EPUB_ERRORS), ".pdf": (_pdf, _PDF_ERRORS)}
-_PAGE_READERS = {
-    ".epub": (_epub_pages, _EPUB_ERRORS),
-    ".pdf": (_pdf_pages, _PDF_ERRORS),
+class _Format(NamedTuple):
+    details: Callable[[Path], BookFileMetadata]
+    pages: Callable[[Path], list[str]]
+    # What the parser raises for a damaged file, beyond the OSError of a failed read.
+    damaged: tuple[type[Exception], ...]
+
+
+_FORMATS = {
+    ".epub": _Format(
+        details=_epub,
+        pages=_epub_pages,
+        damaged=(
+            KeyError,
+            zipfile.BadZipFile,
+            zlib.error,
+            EOFError,
+            ElementTree.ParseError,
+            DefusedXmlException,
+        ),
+    ),
+    ".pdf": _Format(
+        details=_pdf,
+        pages=_pdf_pages,
+        damaged=(PyPdfError, ValueError, KeyError, TypeError),
+    ),
 }
 
 
@@ -208,12 +219,11 @@ class DiskBookFiles(DiskBookFilesProtocol):
 
     @override
     def read(self, path: Path) -> BookFileMetadata:
-        if (found := _READERS.get(path.suffix.lower())) is None:
+        if (found := _FORMATS.get(path.suffix.lower())) is None:
             return _nothing()
-        reader, damaged = found
         try:
-            return reader(path)
-        except damaged:
+            return found.details(path)
+        except found.damaged:
             # A damaged file is still a file the user owns.
             return _nothing()
         except OSError as exc:
@@ -222,12 +232,13 @@ class DiskBookFiles(DiskBookFilesProtocol):
 
     @override
     def pages(self, path: Path) -> str:
-        if (found := _PAGE_READERS.get(path.suffix.lower())) is None:
+        if (found := _FORMATS.get(path.suffix.lower())) is None:
             return ""
-        reader, damaged = found
+        # mypy rejects the tuple when it is built inside the `except` clause.
+        unreadable: tuple[type[Exception], ...] = (*found.damaged, OSError)
         try:
-            pages = reader(path)
-        except (*damaged, OSError):
+            pages = found.pages(path)
+        except unreadable:
             return ""
         return "\n\n".join(
             text for page in pages if (text := _squeeze(page)[:_PAGE_CHARS])

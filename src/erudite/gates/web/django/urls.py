@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.urls import path
 
 from erudite.gates.web.django.book import book
-from erudite.gates.web.django.classify import classify, classify_queue
+from erudite.gates.web.django.classify import classify, classify_queue, classify_read
 from erudite.gates.web.django.home import home
 from erudite.gates.web.django.open_library import open_library, open_library_queue
 
@@ -16,6 +16,7 @@ urlpatterns = [
     path("books/<int:book_id>/open-library/", open_library, name="open_library"),
     path("books/classify/", classify_queue, name="classify_queue"),
     path("books/<int:book_id>/classify/", classify, name="classify"),
+    path("books/<int:book_id>/classify/read/", classify_read, name="classify_read"),
     # The dev server is the only server: it also gives out the cover images.
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
 ]

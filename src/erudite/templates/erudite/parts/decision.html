@@ -2,10 +2,10 @@
 {% if failure %}
   <p class="message message--error">{{ failure }}</p>
   <button type="button"
-          hx-post="{{ request.get_full_path }}"
+          hx-post="{% url 'classify_read' decision.book_id %}"
           hx-target="#decision"
           hx-disabled-elt="this">{% translate "Read the file again" %}</button>
-{% elif rows %}
+{% elif decision.changes %}
   <form method="post">
     {% csrf_token %}
     <table class="books">
@@ -18,20 +18,20 @@
         </tr>
       </thead>
       <tbody>
-        {% for name, label, held, proposed in rows %}
+        {% for row in rows %}
           <tr>
             <td>
               <input type="checkbox"
-                     id="accept-{{ name }}"
+                     id="accept-{{ row.name }}"
                      name="accept"
-                     value="{{ name }}"
+                     value="{{ row.name }}"
                      checked>
             </td>
             <th scope="row">
-              <label for="accept-{{ name }}">{{ label }}</label>
+              <label for="accept-{{ row.name }}">{{ row.label }}</label>
             </th>
-            <td>{{ held }}</td>
-            <td>{{ proposed }}</td>
+            <td>{{ row.held }}</td>
+            <td>{{ row.proposed }}</td>
           </tr>
         {% endfor %}
       </tbody>
