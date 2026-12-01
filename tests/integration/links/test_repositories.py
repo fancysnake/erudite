@@ -553,6 +553,19 @@ def test_a_merge_moves_what_the_other_books_hold_and_removes_them(duplicates):
     assert not cover.exists()
 
 
+def test_a_merge_never_removes_the_kept_book(duplicates):
+    kept, other = duplicates
+
+    BookRepository().merge(kept.pk, [kept.pk])
+
+    assert Book.objects.count() == len(duplicates)
+
+    BookRepository().merge(kept.pk, [other.pk, kept.pk])
+
+    assert list(Book.objects.values_list("pk", flat=True)) == [kept.pk]
+    assert set(RawBook.objects.values_list("book", flat=True)) == {kept.pk}
+
+
 @pytest.mark.usefixtures("media")
 @pytest.mark.parametrize("missing", ("kept", "other"))
 def test_a_merge_with_a_book_the_library_lacks_changes_nothing(duplicates, missing):

@@ -7,37 +7,37 @@
         <dl class="facts">
           <dt>{% translate "Title" %}</dt>
           <dd>
-            {{ raw.details.title }}
+            {{ raw.title }}
           </dd>
-          {% if raw.details.authors %}
+          {% if raw.authors %}
             <dt>{% translate "Authors" %}</dt>
             <dd>
-              {{ raw.details.authors|join:", " }}
+              {{ raw.authors|join:", " }}
             </dd>
           {% endif %}
-          {% if raw.details.isbn10 %}
+          {% if raw.isbn10 %}
             <dt>{% translate "ISBN-10" %}</dt>
             <dd>
-              {{ raw.details.isbn10 }}
+              {{ raw.isbn10 }}
             </dd>
           {% endif %}
-          {% if raw.details.isbn13 %}
+          {% if raw.isbn13 %}
             <dt>{% translate "ISBN-13" %}</dt>
             <dd>
-              {{ raw.details.isbn13 }}
+              {{ raw.isbn13 }}
             </dd>
           {% endif %}
-          {% if raw.details.series %}
+          {% if raw.series %}
             <dt>{% translate "Series" %}</dt>
             <dd>
-              {{ raw.details.series }}
-              {% if raw.details.series_position %}#{{ raw.details.series_position }}{% endif %}
+              {{ raw.series }}
+              {% if raw.series_position %}#{{ raw.series_position }}{% endif %}
             </dd>
           {% endif %}
-          {% if raw.details.status %}
+          {% if raw.status %}
             <dt>{% translate "Reading status" %}</dt>
             <dd>
-              {{ raw.details.status }}
+              {{ raw.status }}
             </dd>
           {% endif %}
           {% if raw.reading.rating %}

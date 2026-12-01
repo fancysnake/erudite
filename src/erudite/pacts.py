@@ -158,12 +158,18 @@ class ReadingDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RawDetailsDTO:
-    """What a source says a book is; empty where the source says nothing.
+class RawBookDTO:
+    """A raw book as the page of its book shows it.
 
-    `status` is the label of the reading status.
+    `source` is the label of the source. `key` is the name the source has for
+    the book. `path` is empty unless the raw book is a file. `title` to `status`
+    are what the source says, empty where it says nothing; `status` is the label
+    of the reading status.
     """
 
+    source: str
+    key: str
+    path: str
     title: str
     authors: tuple[str, ...]
     isbn10: str
@@ -171,20 +177,6 @@ class RawDetailsDTO:
     series: str
     series_position: str
     status: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RawBookDTO:
-    """A raw book as the page of its book shows it.
-
-    `source` is the label of the source. `key` is the name the source has for
-    the book. `path` is empty unless the raw book is a file.
-    """
-
-    source: str
-    key: str
-    path: str
-    details: RawDetailsDTO
     reading: ReadingDTO
 
 
@@ -360,7 +352,7 @@ class BookRepositoryProtocol(Protocol):
 
         The raw books and the sync log entries move. A decision that waits for
         one of the other books goes with it, and so does its cover image.
-        `book_id` must not be one of `other_ids`. `NotFoundError` if the library
+        `book_id` among `other_ids` is ignored. `NotFoundError` if the library
         lacks one of the books.
         """
 
@@ -436,8 +428,8 @@ class LibraryServiceProtocol(Protocol):
         """Merge the other books into the book, which keeps all its own values.
 
         The raw books and the sync log entries of the other books move to the
-        book, and the other books are removed. `NotFoundError` if there is no
-        other book, or the library lacks one of the books.
+        book, and the other books are removed. `book_id` among `other_ids` is
+        ignored. `NotFoundError` if the library lacks one of the books.
         """
 
 

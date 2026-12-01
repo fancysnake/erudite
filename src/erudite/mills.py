@@ -107,11 +107,7 @@ class LibraryService(LibraryServiceProtocol):
 
     @override
     def merge(self, book_id: int, other_ids: Collection[int]) -> None:
-        # The kept book among the others would be removed with them.
-        if not (others := set(other_ids) - {book_id}):
-            msg = "A merge needs a second book."
-            raise NotFoundError(msg)
-        self._books.merge(book_id, others)
+        self._books.merge(book_id, other_ids)
 
 
 class BookFilesService(BookFilesServiceProtocol):

@@ -30,7 +30,6 @@ from erudite.pacts import (
     PickedWorkData,
     RawBookData,
     RawBookDTO,
-    RawDetailsDTO,
     ReadingDTO,
     SyncRepositoryProtocol,
     SyncType,
@@ -86,6 +85,22 @@ def _summary(book: Book) -> BookSummaryDTO:
     )
 
 
+def _raw_book(raw: RawBook) -> RawBookDTO:
+    return RawBookDTO(
+        source=str(raw.get_source_display()),
+        key=raw.key,
+        path=raw.path,
+        title=raw.title,
+        authors=tuple(raw.authors),
+        isbn10=raw.isbn10,
+        isbn13=raw.isbn13,
+        series=raw.series,
+        series_position=raw.series_position,
+        status=str(raw.get_status_display()),
+        reading=_reading(raw),
+    )
+
+
 class BookRepository(BookRepositoryProtocol):
     @override
     def count(self) -> int:
@@ -124,21 +139,7 @@ class BookRepository(BookRepositoryProtocol):
             open_library_work=book.open_library_work,
             reading=_reading(book),
             raw_books=tuple(
-                RawBookDTO(
-                    source=str(raw.get_source_display()),
-                    key=raw.key,
-                    path=raw.path,
-                    details=RawDetailsDTO(
-                        title=raw.title,
-                        authors=tuple(raw.authors),
-                        isbn10=raw.isbn10,
-                        isbn13=raw.isbn13,
-                        series=raw.series,
-                        series_position=raw.series_position,
-                        status=str(raw.get_status_display()),
-                    ),
-                    reading=_reading(raw),
-                )
+                _raw_book(raw)
                 for raw in book.raw_books.order_by("source", "title", "key")
             ),
         )
@@ -235,8 +236,9 @@ class BookRepository(BookRepositoryProtocol):
     def merge(self, book_id: int, other_ids: Collection[int]) -> None:
         with transaction.atomic():
             _book(book_id)
-            others = Book.objects.filter(pk__in=other_ids)
-            if others.count() != len(set(other_ids)):
+            ids = set(other_ids) - {book_id}
+            others = Book.objects.filter(pk__in=ids)
+            if others.count() != len(ids):
                 msg = "The library lacks a book of the merge."
                 raise NotFoundError(msg)
             covers = [book.cover for book in others if book.cover]

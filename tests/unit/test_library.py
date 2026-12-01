@@ -134,16 +134,6 @@ def test_a_book_listed_twice_is_added_once_as_its_last_line():
 def test_a_merge_moves_the_other_books_into_the_kept_one():
     service, books, _ = _service()
 
-    service.merge(7, [8, 7, 9, 8])
+    service.merge(7, [8, 9])
 
-    books.merge.assert_called_once_with(7, {8, 9})
-
-
-@pytest.mark.parametrize("others", ([], [7]))
-def test_a_merge_needs_a_second_book(others):
-    service, books, _ = _service()
-
-    with pytest.raises(NotFoundError, match="needs a second book"):
-        service.merge(7, others)
-
-    books.merge.assert_not_called()
+    books.merge.assert_called_once_with(7, [8, 9])

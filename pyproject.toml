@@ -186,6 +186,7 @@ py-version = "3.14"
 
 [tool.pylint.design]
 max-args = 12
+max-attributes = 12
 max-positional-arguments = 2
 max-public-methods = 12
 
