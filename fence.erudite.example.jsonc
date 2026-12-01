@@ -1,0 +1,52 @@
+// Sandbox profile for running erudite itself (not for running the toolchain).
+// The README shows the commands.
+//
+// Deliberately NOT named fence.jsonc: fence auto-discovers that name from the
+// cwd upwards, so it would also govern every other fence run started here.
+{
+  "network": {
+    // The dev server listens on localhost. The port itself is not a setting:
+    // pass it with -p, as in the README.
+    "allowLocalBinding": true,
+
+    // The Open Library picker and its cover images, which redirect to
+    // archive.org. Every other host is blocked.
+    "allowedDomains": [
+      "openlibrary.org",
+      "covers.openlibrary.org",
+      "archive.org",
+      "*.archive.org"
+    ]
+  },
+
+  "filesystem": {
+    // Nothing under /home is readable unless allowRead lists it.
+    // System paths (/usr, /etc, ...) stay readable.
+    "defaultDenyRead": true,
+
+    "allowRead": [
+      // The repository: code, .venv, db.sqlite3, media.
+      ".",
+
+      // mise and the Python it installs.
+      "~/.local/bin/mise",
+      "~/.config/mise",
+      "~/.local/share/mise",
+      "~/.local/state/mise",
+      "~/.cache/mise"
+    ],
+
+    "allowWrite": [
+      // db.sqlite3, media and .venv live in the repository.
+      ".",
+
+      // mise's own data, state and cache.
+      "~/.local/share/mise",
+      "~/.local/state/mise",
+      "~/.cache/mise",
+
+      // SQLite and Python put temp files here.
+      "/tmp"
+    ]
+  }
+}
