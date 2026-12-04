@@ -29,6 +29,14 @@
         <dd>
           {{ book.summary.status }}
         </dd>
+        <dt>{% translate "Sources" %}</dt>
+        <dd>
+          {% for raw in book.raw_books %}
+            <div>{{ raw.source }}: {{ raw.path|default:raw.key }}</div>
+          {% empty %}
+            {% translate "No source." %}
+          {% endfor %}
+        </dd>
         <dt>{% translate "Open Library" %}</dt>
         <dd>
           {% if book.open_library_work %}

@@ -398,6 +398,7 @@ def test_a_book_is_given_with_its_description_cover_and_work():
         description="Death takes an apprentice.",
         cover_url=f"/media/covers/{book.pk}.jpg",
         open_library_work="OL1W",
+        raw_books=(),
     )
     assert not BookRepository().get(Book.objects.create(title="dune").pk).cover_url
 

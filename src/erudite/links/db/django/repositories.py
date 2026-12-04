@@ -29,6 +29,7 @@ from erudite.pacts import (
     NotFoundError,
     PickedWorkData,
     RawBookData,
+    RawBookDTO,
     SyncRepositoryProtocol,
     SyncType,
 )
@@ -111,6 +112,12 @@ class BookRepository(BookRepositoryProtocol):
             description=book.description,
             cover_url=book.cover.url if book.cover else "",
             open_library_work=book.open_library_work,
+            raw_books=tuple(
+                RawBookDTO(
+                    source=str(raw.get_source_display()), key=raw.key, path=raw.path
+                )
+                for raw in book.raw_books.order_by("pk")
+            ),
         )
 
     @override

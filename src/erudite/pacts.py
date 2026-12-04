@@ -149,6 +149,19 @@ class BookSummaryDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RawBookDTO:
+    """A raw book as the page of its book shows it.
+
+    `source` is the label of the source. `path` is empty unless the source is a
+    file.
+    """
+
+    source: str
+    key: str
+    path: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BookDTO:
     """A book as its page shows it; empty where the book holds nothing."""
 
@@ -157,6 +170,8 @@ class BookDTO:
     # The address of the cover image.
     cover_url: str
     open_library_work: str
+    # In the order the sources gave them.
+    raw_books: tuple[RawBookDTO, ...]
 
 
 # The numbers of books a page of the book list may show; the first is the default.

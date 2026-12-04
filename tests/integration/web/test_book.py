@@ -3,8 +3,8 @@ from http import HTTPStatus
 import pytest
 from django.core.files.base import ContentFile
 
-from erudite.links.db.django.models import Author, Book
-from erudite.pacts import BookDTO, BookSummaryDTO
+from erudite.links.db.django.models import Author, Book, RawBook
+from erudite.pacts import BookDTO, BookSource, BookSummaryDTO, RawBookDTO
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("media")]
 
@@ -21,6 +21,16 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
     )
     book.credits.create(author=Author.objects.create(name="Roald Dahl"))
     book.cover.save("fox.jpg", ContentFile(b"a JPEG"))
+    RawBook.objects.create(
+        book=book, title="Fantastic Mr Fox", source=BookSource.GOODREADS, key="6689"
+    )
+    RawBook.objects.create(
+        book=book,
+        title="fox",
+        source=BookSource.FILE,
+        key="c0ffee",
+        path="/books/dahl/fox.epub",
+    )
 
     response = browser.get(f"/books/{book.pk}/")
 
@@ -38,7 +48,14 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
         description="A fox outwits\nthree farmers.",
         cover_url="/media/covers/fox.jpg",
         open_library_work="OL45804W",
+        raw_books=(
+            RawBookDTO(source="Goodreads", key="6689", path=""),
+            RawBookDTO(source="File", key="c0ffee", path="/books/dahl/fox.epub"),
+        ),
     )
+    assert "Goodreads: 6689" in response.text
+    assert "File: /books/dahl/fox.epub" in response.text
+    assert "c0ffee" not in response.text
     assert "<h1>Fantastic Mr Fox</h1>" in response.text
     assert "Roald Dahl" in response.text
     assert "#2" in response.text
@@ -73,7 +90,9 @@ def test_the_book_page_says_what_a_bare_book_lacks(browser):
         description="",
         cover_url="",
         open_library_work="",
+        raw_books=(),
     )
+    assert "No source." in response.text
     assert "No cover" in response.text
     assert "No description." in response.text
     assert "No work picked." in response.text
