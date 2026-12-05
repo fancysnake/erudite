@@ -3,6 +3,7 @@
 from functools import cached_property
 from typing import TYPE_CHECKING
 
+from django.conf import settings
 from django.db import transaction
 
 from erudite.links.book_files.disk import DiskBookFiles
@@ -10,9 +11,11 @@ from erudite.links.db.django.repositories import (
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
+    RawBookRepository,
     SyncRepository,
 )
 from erudite.links.goodreads.csv import GoodreadsCsvExport
+from erudite.links.local_model.ollama import OllamaModel
 from erudite.links.web.https import HttpsWebFiles
 from erudite.links.web.open_library import OpenLibraryHttp
 from erudite.mills import (
@@ -39,6 +42,7 @@ class Services(ServicesProtocol):
     def library(self) -> LibraryService:
         return LibraryService(
             books=BookRepository(),
+            raw_books=RawBookRepository(),
             syncs=SyncRepository(),
             goodreads=GoodreadsCsvExport(),
         )
@@ -46,13 +50,22 @@ class Services(ServicesProtocol):
     @cached_property
     def book_files(self) -> BookFilesService:
         return BookFilesService(
-            books=BookRepository(), ignored=IgnoredExtensions(), disk=DiskBookFiles()
+            books=BookRepository(),
+            raw_books=RawBookRepository(),
+            ignored=IgnoredExtensions(),
+            disk=DiskBookFiles(),
         )
 
     @cached_property
     def classification(self) -> ClassificationService:
         return ClassificationService(
-            books=BookRepository(), decisions=DecisionRepository()
+            books=BookRepository(),
+            raw_books=RawBookRepository(),
+            decisions=DecisionRepository(),
+            syncs=SyncRepository(),
+            disk=DiskBookFiles(),
+            model=OllamaModel(host=settings.OLLAMA_HOST, model=settings.OLLAMA_MODEL),
+            transaction=transaction,
         )
 
     @cached_property

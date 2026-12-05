@@ -47,6 +47,7 @@
       {% include "erudite/parts/raw_books.html" with raw_books=book.raw_books only %}
       <p class="actions">
         <a href="{% url 'open_library' book.summary.book_id %}">{% translate "Find on Open Library" %}</a>
+        <a href="{% url 'classify' book.summary.book_id %}">{% translate "Classify from the file" %}</a>
         <a href="{% url 'admin:erudite_db_book_change' book.summary.book_id %}">{% translate "Edit in the admin" %}</a>
       </p>
     </div>

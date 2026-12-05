@@ -18,6 +18,7 @@ from erudite.links.db.django.repositories import (
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
+    RawBookRepository,
     SyncRepository,
 )
 from erudite.pacts import (
@@ -126,8 +127,8 @@ def test_keys_and_file_paths_are_those_of_one_source():
     books = BookRepository()
     books.create([MORT_BOOK, SOURCERY, MORT_FILE])
 
-    assert books.keys(BookSource.GOODREADS) == {"386372", "34499"}
-    assert books.file_paths() == {"aa": Path("/books/mort.epub")}
+    assert RawBookRepository().keys(BookSource.GOODREADS) == {"386372", "34499"}
+    assert RawBookRepository().file_paths() == {"aa": Path("/books/mort.epub")}
     assert books.count() == len(["shelf", MORT_BOOK, SOURCERY, MORT_FILE])
 
 
@@ -135,9 +136,9 @@ def test_move_file_changes_the_path_of_the_file_with_that_content():
     books = BookRepository()
     books.create([MORT_FILE, DUNE_FILE, MORT_BOOK | {"key": "aa"}])
 
-    books.move_file("aa", Path("/sorted/mort.epub"))
+    RawBookRepository().move_file("aa", Path("/sorted/mort.epub"))
 
-    assert books.file_paths() == {
+    assert RawBookRepository().file_paths() == {
         "aa": Path("/sorted/mort.epub"),
         "bb": Path("/books/dune.pdf"),
     }
@@ -465,6 +466,31 @@ def test_the_sync_counts_are_the_books_each_sync_reached_once():
     Sync.objects.create(book=mort, sync_type="open_library")
 
     assert SyncRepository().counts() == {SyncType.OPEN_LIBRARY: 2, SyncType.FILE: 1}
+
+
+def test_the_files_of_a_book_are_the_paths_of_its_file_raw_books_in_order():
+    BookRepository().create([DUNE_FILE, MORT_FILE])
+    mort, dune = Book.objects.get(title="Mort"), Book.objects.get(title="dune")
+    RawBook.objects.filter(key="aa").update(book=dune)
+
+    assert RawBookRepository().files(dune.pk) == [
+        Path("/books/dune.pdf"),
+        Path("/books/mort.epub"),
+    ]
+    assert not RawBookRepository().files(mort.pk)
+
+
+def test_a_waiting_decision_is_given_and_removed():
+    book = _mort()
+    repository = DecisionRepository()
+    assert repository.get(book.pk) is None
+
+    repository.create(book.pk, {"title": "Mort!", "authors": ["Terry Pratchett"]})
+
+    assert repository.get(book.pk) == {"title": "Mort!", "authors": ["Terry Pratchett"]}
+    repository.delete(book.pk)
+    assert repository.get(book.pk) is None
+    assert not Decision.objects.exists()
 
 
 def test_a_second_decision_for_a_book_is_not_stored_and_the_first_stays():

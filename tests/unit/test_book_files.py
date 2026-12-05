@@ -29,7 +29,7 @@ MORT_BOOK = {
 
 def _scanner(*, found, known=None, on_disk=(), ignored=(), metadata=None):
     books = MagicMock()
-    books.file_paths.return_value = known or {}
+    books.raw_books.file_paths.return_value = known or {}
     ignored_extensions = MagicMock()
     ignored_extensions.extensions.return_value = set(ignored)
     disk = MagicMock()
@@ -38,7 +38,9 @@ def _scanner(*, found, known=None, on_disk=(), ignored=(), metadata=None):
         (metadata or MORT_METADATA) if path == MORT_FILE else NO_METADATA
     )
     disk.exists.side_effect = lambda path: path in on_disk
-    service = BookFilesService(books=books, ignored=ignored_extensions, disk=disk)
+    service = BookFilesService(
+        books=books, raw_books=books.raw_books, ignored=ignored_extensions, disk=disk
+    )
     return service, books, disk
 
 
@@ -50,7 +52,7 @@ def test_a_first_scan_adds_every_file_as_a_raw_book_with_its_metadata():
     assert summary == SyncSummaryDTO(created=1, skipped=0)
     disk.find.assert_called_once_with(SHELF)
     books.create.assert_called_once_with([MORT_BOOK])
-    books.move_file.assert_not_called()
+    books.raw_books.move_file.assert_not_called()
 
 
 @pytest.mark.parametrize("path", (DUNE_FILE, SHELF / "Cover.PDF"))
@@ -75,7 +77,7 @@ def test_a_stored_file_stays_when_its_extension_becomes_ignored():
 
     assert summary == SyncSummaryDTO(created=0, skipped=1)
     books.create.assert_called_once_with([])
-    books.move_file.assert_not_called()
+    books.raw_books.move_file.assert_not_called()
 
 
 def test_a_file_that_gives_no_title_takes_its_file_name():
@@ -108,7 +110,7 @@ def test_a_known_file_is_skipped_and_not_read_again():
     assert summary == SyncSummaryDTO(created=1, skipped=1)
     disk.read.assert_called_once_with(DUNE_FILE)
     disk.exists.assert_not_called()
-    books.move_file.assert_not_called()
+    books.raw_books.move_file.assert_not_called()
 
 
 def test_a_known_file_that_moved_gets_its_new_path():
@@ -118,7 +120,7 @@ def test_a_known_file_that_moved_gets_its_new_path():
     summary = service.scan(SHELF)
 
     assert summary == SyncSummaryDTO(created=0, skipped=1)
-    books.move_file.assert_called_once_with("aa", MORT_FILE)
+    books.raw_books.move_file.assert_called_once_with("aa", MORT_FILE)
     books.create.assert_called_once_with([])
 
 
@@ -131,4 +133,13 @@ def test_a_copy_of_a_known_file_leaves_the_stored_path_alone():
     service.scan(SHELF)
 
     disk.exists.assert_called_once_with(old)
-    books.move_file.assert_not_called()
+    books.raw_books.move_file.assert_not_called()
+
+
+def test_a_file_isbn_whose_check_digit_is_wrong_is_left_out():
+    metadata = {**MORT_METADATA, "isbn10": "0552131068", "isbn13": "9780552131064"}
+    service, books, _ = _scanner(found={"aa": MORT_FILE}, metadata=metadata)
+
+    service.scan(SHELF)
+
+    books.create.assert_called_once_with([{**MORT_BOOK, "isbn10": "", "isbn13": ""}])

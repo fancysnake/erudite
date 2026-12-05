@@ -35,17 +35,26 @@ class DownloadError(Exception):
     """A file cannot be downloaded."""
 
 
+class LocalModelError(Exception):
+    """The local model gave no answer, or one that cannot be read."""
+
+
 class BookSource(StrEnum):
     GOODREADS = "goodreads"
     FILE = "file"
 
 
 class SyncType(StrEnum):
-    """What gave values to a book. The first two are the values of `BookSource`."""
+    """What gave values to a book. The first two are the values of `BookSource`.
+
+    A classification has its entry once it reached the files of the book,
+    whatever it proposed.
+    """
 
     GOODREADS = "goodreads"
     FILE = "file"
     OPEN_LIBRARY = "open_library"
+    CLASSIFICATION = "classification"
 
 
 class BookListQuery(TypedDict):
@@ -114,6 +123,16 @@ class ProposalOutcome(StrEnum):
     WAITING = "waiting"
     ALREADY_WAITING = "already_waiting"
     NOTHING_NEW = "nothing_new"
+
+
+class ClassifyOutcome(StrEnum):
+    """What a classification of a book from its files came to."""
+
+    WAITING = "waiting"
+    ALREADY_WAITING = "already_waiting"
+    NOTHING_NEW = "nothing_new"
+    NO_FILE = "no_file"
+    NO_TEXT = "no_text"
 
 
 class FileScanError(Exception):
@@ -219,6 +238,28 @@ class SyncProgressDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeDTO:
+    """One proposed field: what the book holds and what is proposed for it.
+
+    Both values are a text, or the names of the authors.
+    """
+
+    name: BookField
+    held: str | tuple[str, ...]
+    proposed: str | tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DecisionDTO:
+    """A book and the decision that waits for it; no change if none waits."""
+
+    book_id: int
+    title: str
+    authors: tuple[str, ...]
+    changes: tuple[ChangeDTO, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CoverDTO:
     """A cover image at Open Library. `url` is the address of its medium size."""
 
@@ -272,6 +313,15 @@ class OpenLibraryProtocol(Protocol):
         """Return the cover image, a JPEG."""
 
 
+class LocalModelProtocol(Protocol):
+    def details(self, pages: str) -> BookFieldsData:
+        """Return the title and the authors that the pages of a book name.
+
+        `LocalModelError` if the model gives no answer or one that cannot be
+        read.
+        """
+
+
 class WebFilesProtocol(Protocol):
     def read(self, host: str, path: str) -> bytes:
         """Return the file at `path` of `host`, asked over HTTPS.
@@ -310,20 +360,11 @@ class BookRepositoryProtocol(Protocol):
     def get(self, book_id: int) -> BookDTO:
         """Return the book; `NotFoundError` if the library has no such book."""
 
-    def keys(self, source: BookSource) -> set[str]:
-        """Return the key of every raw book that `source` gave."""
-
-    def file_paths(self) -> dict[str, Path]:
-        """Map content hash to path for every raw book that is a file."""
-
     def create(self, books: list[RawBookData]) -> None:
         """Add each of `books` as a raw book with a book of its own, or add none.
 
         The sync log gets one entry for each book made.
         """
-
-    def move_file(self, content_hash: str, path: Path) -> None:
-        """Point the raw book of the file with this content at `path`."""
 
     def fields(self, book_id: int) -> BookFieldsData:
         """Return every proposable field of the book; empty where it holds none.
@@ -357,6 +398,20 @@ class BookRepositoryProtocol(Protocol):
         """
 
 
+class RawBookRepositoryProtocol(Protocol):
+    def keys(self, source: BookSource) -> set[str]:
+        """Return the key of every raw book that `source` gave."""
+
+    def file_paths(self) -> dict[str, Path]:
+        """Map content hash to path for every raw book that is a file."""
+
+    def files(self, book_id: int) -> list[Path]:
+        """Return the path of every file of the book, in path order."""
+
+    def move_file(self, content_hash: str, path: Path) -> None:
+        """Point the raw book of the file with this content at `path`."""
+
+
 class SyncRepositoryProtocol(Protocol):
     """The sync log."""
 
@@ -376,6 +431,12 @@ class DecisionRepositoryProtocol(Protocol):
 
         False, and nothing stored, if a decision waits for the book already.
         """
+
+    def get(self, book_id: int) -> BookFieldsData | None:
+        """Return what the decision that waits for the book proposes, if one waits."""
+
+    def delete(self, book_id: int) -> None:
+        """Remove the decision that waits for the book."""
 
     def drop_fields(self, book_id: int, names: Collection[str]) -> None:
         """Take the named fields out of the decision that waits for the book.
@@ -402,6 +463,13 @@ class DiskBookFilesProtocol(Protocol):
 
         A damaged file, or one of another format, gives empty metadata.
         `FileScanError` if the file cannot be opened or read.
+        """
+
+    def pages(self, path: Path) -> str:
+        """Return the text of the first and the last pages of an EPUB or PDF.
+
+        Empty for a file that gives no text: one of page images, a damaged or
+        missing one, or one of another format.
         """
 
     def exists(self, path: Path) -> bool: ...
@@ -451,6 +519,33 @@ class ClassificationServiceProtocol(Protocol):
         Only values that differ from the book count. They are filled when the
         book holds none of their fields; otherwise nothing is filled and they
         wait as a decision. A book with a waiting decision is left alone.
+        """
+
+    def decision(self, book_id: int) -> DecisionDTO:
+        """Return the book with the decision that waits for it, if one waits.
+
+        `NotFoundError` if the library has no such book.
+        """
+
+    def classify(self, book_id: int) -> ClassifyOutcome:
+        """Hold what a local model reads in the book's file as a decision.
+
+        The model reads the pages of the first file that gives text and proposes
+        the title and the authors; an ISBN comes from the text itself. Values
+        that differ from the book always wait as a decision, also where the
+        book holds none of them. A book with a waiting decision is left alone
+        and the model is not asked. The sync log gets an entry once the model
+        answered, or no file gave text.
+
+        `NotFoundError` if the library has no such book; `LocalModelError` if
+        the model cannot be read.
+        """
+
+    def decide(self, book_id: int, accepted: Collection[str]) -> None:
+        """Write the accepted fields of the waiting decision to the book.
+
+        The decision is gone after it, with the fields that were not accepted.
+        `NotFoundError` if no decision waits for the book.
         """
 
 

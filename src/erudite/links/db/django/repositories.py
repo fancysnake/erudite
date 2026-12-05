@@ -30,6 +30,7 @@ from erudite.pacts import (
     PickedWorkData,
     RawBookData,
     RawBookDTO,
+    RawBookRepositoryProtocol,
     ReadingDTO,
     SyncRepositoryProtocol,
     SyncType,
@@ -145,15 +146,6 @@ class BookRepository(BookRepositoryProtocol):
         )
 
     @override
-    def keys(self, source: BookSource) -> set[str]:
-        return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
-
-    @override
-    def file_paths(self) -> dict[str, Path]:
-        rows = RawBook.objects.filter(source=BookSource.FILE)
-        return {key: Path(path) for key, path in rows.values_list("key", "path")}
-
-    @override
     def create(self, books: list[RawBookData]) -> None:
         with transaction.atomic():
             created = Book.objects.bulk_create(
@@ -174,12 +166,6 @@ class BookRepository(BookRepositoryProtocol):
                 Sync(book=book, sync_type=SyncType(raw["source"]))
                 for book, raw in zip(created, books, strict=True)
             )
-
-    @override
-    def move_file(self, content_hash: str, path: Path) -> None:
-        RawBook.objects.filter(source=BookSource.FILE, key=content_hash).update(
-            path=str(path)
-        )
 
     @override
     def fields(self, book_id: int) -> BookFieldsData:
@@ -250,6 +236,30 @@ class BookRepository(BookRepositoryProtocol):
             cover.delete(save=False)
 
 
+class RawBookRepository(RawBookRepositoryProtocol):
+    @override
+    def keys(self, source: BookSource) -> set[str]:
+        return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
+
+    @override
+    def file_paths(self) -> dict[str, Path]:
+        rows = RawBook.objects.filter(source=BookSource.FILE)
+        return {key: Path(path) for key, path in rows.values_list("key", "path")}
+
+    @override
+    def files(self, book_id: int) -> list[Path]:
+        rows = RawBook.objects.filter(source=BookSource.FILE, book_id=book_id)
+        return [
+            Path(path) for path in rows.order_by("path").values_list("path", flat=True)
+        ]
+
+    @override
+    def move_file(self, content_hash: str, path: Path) -> None:
+        RawBook.objects.filter(source=BookSource.FILE, key=content_hash).update(
+            path=str(path)
+        )
+
+
 class SyncRepository(SyncRepositoryProtocol):
     @override
     def counts(self) -> dict[SyncType, int]:
@@ -274,6 +284,19 @@ class DecisionRepository(DecisionRepositoryProtocol):
             book_id=book_id, defaults={"proposed": proposed}
         )
         return created
+
+    @override
+    def get(self, book_id: int) -> BookFieldsData | None:
+        proposed: BookFieldsData | None = (
+            Decision.objects.filter(book_id=book_id)
+            .values_list("proposed", flat=True)
+            .first()
+        )
+        return proposed
+
+    @override
+    def delete(self, book_id: int) -> None:
+        Decision.objects.filter(book_id=book_id).delete()
 
     @override
     def drop_fields(self, book_id: int, names: Collection[str]) -> None:

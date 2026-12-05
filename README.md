@@ -71,6 +71,52 @@ The import and the scan store what they found as a raw book, next to the book
 you see and edit. The admin lists raw books with their source and file path.
 They are read-only: your edits go to the book and the next run leaves it alone.
 
+## Set up the local model
+
+The features that read your files with a model use
+[Ollama](https://ollama.com/), which runs the model on your machine. The text
+of your files never leaves it. Install Ollama on the machine that holds the
+files:
+
+```sh
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+On Linux the installer starts Ollama as a service at `localhost:11434`. Check
+that it answers:
+
+```sh
+curl http://localhost:11434/api/version
+```
+
+Ollama uses a graphics card if the machine has one and the processor if not;
+on the processor each file takes longer.
+
+Download the model the app asks, about 3 GB:
+
+```sh
+ollama pull gemma3:4b
+```
+
+To use another model, or an Ollama on another port, set `OLLAMA_MODEL` and
+`OLLAMA_HOST` (default `localhost:11434`) in the environment of the app. The
+page text goes to that address, so keep it on this machine.
+
+## Classify a book from its file
+
+A scanned file that carries no metadata gives a book only its file name as a
+title. On the home page, select such books and choose "Classify the selected
+books from their files"; the page of a book has the same link for one book.
+
+The local model reads the first and the last pages of the file and proposes a
+title and authors. An ISBN comes from the page text itself, not from the model.
+The proposal shows beside what the book holds. Tick the fields to accept; the
+book keeps the rest. Nothing is written before you accept, and the selected
+books come one after another.
+
+A file of page images holds no text, and the page says so. A proposal you leave
+without a decision waits, and the page shows it again. The admin only lists it.
+
 ## Work on it
 
 ```sh

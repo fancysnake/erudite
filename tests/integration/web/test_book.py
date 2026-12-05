@@ -129,6 +129,9 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
     assert f'<a href="/books/{book.pk}/open-library/">Find on Open Library</a>' in (
         response.text
     )
+    assert f'<a href="/books/{book.pk}/classify/">Classify from the file</a>' in (
+        response.text
+    )
     assert f'href="/admin/erudite_db/book/{book.pk}/change/"' in response.text
     assert '<a href="/">Back to the library</a>' in response.text
 
