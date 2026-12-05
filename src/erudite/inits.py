@@ -11,6 +11,7 @@ from erudite.links.db.django.repositories import (
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
+    RawBookRepository,
     SyncRepository,
 )
 from erudite.links.goodreads.csv import GoodreadsCsvExport
@@ -41,6 +42,7 @@ class Services(ServicesProtocol):
     def library(self) -> LibraryService:
         return LibraryService(
             books=BookRepository(),
+            raw_books=RawBookRepository(),
             syncs=SyncRepository(),
             goodreads=GoodreadsCsvExport(),
         )
@@ -48,13 +50,17 @@ class Services(ServicesProtocol):
     @cached_property
     def book_files(self) -> BookFilesService:
         return BookFilesService(
-            books=BookRepository(), ignored=IgnoredExtensions(), disk=DiskBookFiles()
+            books=BookRepository(),
+            raw_books=RawBookRepository(),
+            ignored=IgnoredExtensions(),
+            disk=DiskBookFiles(),
         )
 
     @cached_property
     def classification(self) -> ClassificationService:
         return ClassificationService(
             books=BookRepository(),
+            raw_books=RawBookRepository(),
             decisions=DecisionRepository(),
             syncs=SyncRepository(),
             disk=DiskBookFiles(),

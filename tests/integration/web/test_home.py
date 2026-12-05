@@ -72,6 +72,9 @@ def test_home_lists_the_books_with_a_link_and_a_box_to_select_each(browser):
     assert '<span class="books__authors">Terry Pratchett</span>' in response.text
     assert "#4" in response.text
     assert '<tr class="status--to-read">' in response.text
+    assert (
+        '<button type="submit" formaction="/books/merge/">Merge the selected books'
+    ) in response.text
     assert '<td class="books__status">To read</td>' in response.text
     assert f'<input type="checkbox" name="book" value="{mort.pk}">' in response.text
     assert "Select “Mort”" in response.text

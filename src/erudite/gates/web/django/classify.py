@@ -9,7 +9,8 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from erudite.gates.web.django.queue import book_ids, first_page, next_page
+from erudite.gates.web.django.queue import first_page, next_page
+from erudite.gates.web.django.rendering import book_ids
 from erudite.pacts import ClassifyOutcome, LocalModelError, NotFoundError
 
 if TYPE_CHECKING:

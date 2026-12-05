@@ -102,6 +102,7 @@
         <button type="submit" formaction="{% url 'classify_queue' %}">
           {% translate "Classify the selected books from their files" %}
         </button>
+        <button type="submit" formaction="{% url 'merge' %}">{% translate "Merge the selected books" %}</button>
       </div>
     </form>
     {% if books.pages > 1 %}

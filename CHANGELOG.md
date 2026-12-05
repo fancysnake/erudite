@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning].
   each with a skip. The sync log records each classification, and the home page
   filters by it. `OLLAMA_MODEL` and `OLLAMA_HOST` choose the model and where it
   runs.
+- "Merge the selected books" on the home page opens a page that shows the
+  selected books, each with a "Keep this book" button. The kept book keeps all
+  its own values; the files and the Goodreads entries of the other books move to
+  it, and the other books are removed. A later import or scan adds none of them
+  again. A merge cannot be undone.
+- The page of a book lists its files and Goodreads entries, each with what the
+  source gave.
 - "Find on Open Library" on the page of a book, and for the books selected on
   the home page, opens a page that searches Open Library with text the user can
   change. One pick gives the book the title, authors, description and cover of

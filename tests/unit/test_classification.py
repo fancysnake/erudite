@@ -36,6 +36,7 @@ def _service(*, held=None, waiting=False):
     books.fields.return_value = NO_AUTHOR | (held or {})
     service = ClassificationService(
         books=books,
+        raw_books=books.raw_books,
         decisions=decisions,
         syncs=books.syncs,
         disk=books.disk,
@@ -48,7 +49,7 @@ def _service(*, held=None, waiting=False):
 def _reading(*, pages=PAGES, details=None, **kwargs):
     """Return a service for a book with one file that gives `pages`."""
     service, books, decisions = _service(**kwargs)
-    books.files.return_value = [SCAN]
+    books.raw_books.files.return_value = [SCAN]
     books.disk.pages.return_value = pages
     books.model.details.return_value = details or {
         "title": "Dune",
@@ -187,7 +188,7 @@ def test_a_classification_waits_also_where_the_book_holds_none_of_the_fields():
 def test_a_classification_reads_the_first_file_that_gives_text():
     service, books, _decisions = _reading()
     images, other = Path("/books/images.pdf"), Path("/books/other.epub")
-    books.files.return_value = [images, SCAN, other]
+    books.raw_books.files.return_value = [images, SCAN, other]
     books.disk.pages.side_effect = ["", PAGES, "Another text."]
 
     assert service.classify(BOOK) == ClassifyOutcome.WAITING
@@ -209,7 +210,7 @@ def test_a_book_whose_files_give_no_text_gets_no_proposal_and_a_log_entry():
 
 def test_a_book_without_a_file_is_not_classified():
     service, books, decisions = _service()
-    books.files.return_value = []
+    books.raw_books.files.return_value = []
 
     outcome = service.classify(BOOK)
 

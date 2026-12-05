@@ -3,13 +3,6 @@
 from django.urls import reverse
 
 
-def book_ids(values: list[str]) -> list[int] | None:
-    """Return the values of a queue as book ids; `None` if one is no number."""
-    if not all(value.isdecimal() for value in values):
-        return None
-    return [int(value) for value in values]
-
-
 def first_page(page: str, queue: list[int]) -> str:
     """Return the page of the first book; the rest of the queue waits in it."""
     first, *rest = queue

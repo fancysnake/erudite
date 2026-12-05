@@ -1,0 +1,78 @@
+{% load i18n %}
+<ul class="works">
+  {% for raw in raw_books %}
+    <li class="work">
+      <div>
+        <strong>{{ raw.source }}</strong>
+        <dl class="facts">
+          <dt>{% translate "Title" %}</dt>
+          <dd>
+            {{ raw.title }}
+          </dd>
+          {% if raw.authors %}
+            <dt>{% translate "Authors" %}</dt>
+            <dd>
+              {{ raw.authors|join:", " }}
+            </dd>
+          {% endif %}
+          {% if raw.isbn10 %}
+            <dt>{% translate "ISBN-10" %}</dt>
+            <dd>
+              {{ raw.isbn10 }}
+            </dd>
+          {% endif %}
+          {% if raw.isbn13 %}
+            <dt>{% translate "ISBN-13" %}</dt>
+            <dd>
+              {{ raw.isbn13 }}
+            </dd>
+          {% endif %}
+          {% if raw.series %}
+            <dt>{% translate "Series" %}</dt>
+            <dd>
+              {{ raw.series }}
+              {% if raw.series_position %}#{{ raw.series_position }}{% endif %}
+            </dd>
+          {% endif %}
+          {% if raw.status %}
+            <dt>{% translate "Reading status" %}</dt>
+            <dd>
+              {{ raw.status }}
+            </dd>
+          {% endif %}
+          {% if raw.reading.rating %}
+            <dt>{% translate "Rating" %}</dt>
+            <dd>
+              {{ raw.reading.rating }}
+            </dd>
+          {% endif %}
+          {% if raw.reading.date_added %}
+            <dt>{% translate "Date added" %}</dt>
+            <dd>
+              {{ raw.reading.date_added|date:"Y-m-d" }}
+            </dd>
+          {% endif %}
+          {% if raw.reading.date_read %}
+            <dt>{% translate "Date read" %}</dt>
+            <dd>
+              {{ raw.reading.date_read|date:"Y-m-d" }}
+            </dd>
+          {% endif %}
+          {% if raw.path %}
+            <dt>{% translate "File" %}</dt>
+            <dd>
+              {{ raw.path }}
+            </dd>
+          {% else %}
+            <dt>{% translate "Id at the source" %}</dt>
+            <dd>
+              {{ raw.key }}
+            </dd>
+          {% endif %}
+        </dl>
+      </div>
+    </li>
+  {% empty %}
+    <li class="empty">{% translate "No file and no Goodreads entry." %}</li>
+  {% endfor %}
+</ul>

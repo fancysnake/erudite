@@ -1,0 +1,65 @@
+{% extends "erudite/base.html" %}
+{% load i18n %}
+{% block title %}
+  {% translate "Merge books" %}
+{% endblock title %}
+{% block content %}
+  <p>
+    <a href="{% url 'home' %}">{% translate "Back to the library" %}</a>
+  </p>
+  <h1>{% translate "Merge books" %}</h1>
+  <p>
+    {% blocktranslate trimmed %}
+      Pick the book to keep. It keeps all its own values. The files and the
+      Goodreads entries of the other books move to it, and the other books are
+      removed. A merge cannot be undone.
+    {% endblocktranslate %}
+  </p>
+  <ul class="works">
+    {% for book in books %}
+      <li class="work">
+        {% if book.cover_url %}
+          <img class="work__cover"
+               src="{{ book.cover_url }}"
+               alt=""
+               width="90"
+               height="135"
+               loading="lazy">
+        {% else %}
+          <span class="work__cover">{% translate "No cover" %}</span>
+        {% endif %}
+        <div>
+          <a href="{% url 'book' book.summary.book_id %}"><strong>{{ book.summary.title }}</strong></a>
+          <dl class="facts">
+            <dt>{% translate "Authors" %}</dt>
+            <dd>
+              {{ book.summary.authors|join:", "|default:"—" }}
+            </dd>
+            <dt>{% translate "Reading status" %}</dt>
+            <dd>
+              {{ book.summary.status }}
+            </dd>
+            <dt>{% translate "Rating" %}</dt>
+            <dd>
+              {{ book.reading.rating|default:"—" }}
+            </dd>
+            <dt>{% translate "Date added" %}</dt>
+            <dd>
+              {{ book.reading.date_added|date:"Y-m-d"|default:"—" }}
+            </dd>
+            <dt>{% translate "Date read" %}</dt>
+            <dd>
+              {{ book.reading.date_read|date:"Y-m-d"|default:"—" }}
+            </dd>
+          </dl>
+          {% include "erudite/parts/raw_books.html" with raw_books=book.raw_books only %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="keep" value="{{ book.summary.book_id }}">
+            <button type="submit">{% translate "Keep this book" %}</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock content %}

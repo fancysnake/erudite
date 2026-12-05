@@ -168,6 +168,38 @@ class BookSummaryDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ReadingDTO:
+    """How the user rated the book, and when they added and read it."""
+
+    rating: int | None
+    date_added: dt.date | None
+    date_read: dt.date | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RawBookDTO:
+    """A raw book as the page of its book shows it.
+
+    `source` is the label of the source. `key` is the name the source has for
+    the book. `path` is empty unless the raw book is a file. `title` to `status`
+    are what the source says, empty where it says nothing; `status` is the label
+    of the reading status.
+    """
+
+    source: str
+    key: str
+    path: str
+    title: str
+    authors: tuple[str, ...]
+    isbn10: str
+    isbn13: str
+    series: str
+    series_position: str
+    status: str
+    reading: ReadingDTO
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BookDTO:
     """A book as its page shows it; empty where the book holds nothing."""
 
@@ -176,6 +208,8 @@ class BookDTO:
     # The address of the cover image.
     cover_url: str
     open_library_work: str
+    reading: ReadingDTO
+    raw_books: tuple[RawBookDTO, ...]
 
 
 # The numbers of books a page of the book list may show; the first is the default.
@@ -326,23 +360,11 @@ class BookRepositoryProtocol(Protocol):
     def get(self, book_id: int) -> BookDTO:
         """Return the book; `NotFoundError` if the library has no such book."""
 
-    def keys(self, source: BookSource) -> set[str]:
-        """Return the key of every raw book that `source` gave."""
-
-    def file_paths(self) -> dict[str, Path]:
-        """Map content hash to path for every raw book that is a file."""
-
-    def files(self, book_id: int) -> list[Path]:
-        """Return the path of every file of the book, in path order."""
-
     def create(self, books: list[RawBookData]) -> None:
         """Add each of `books` as a raw book with a book of its own, or add none.
 
         The sync log gets one entry for each book made.
         """
-
-    def move_file(self, content_hash: str, path: Path) -> None:
-        """Point the raw book of the file with this content at `path`."""
 
     def fields(self, book_id: int) -> BookFieldsData:
         """Return every proposable field of the book; empty where it holds none.
@@ -365,6 +387,29 @@ class BookRepositoryProtocol(Protocol):
         None is written when the book holds one of their fields, or a decision
         waits for it.
         """
+
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        """Move what the other books hold to the book and remove them, or do none.
+
+        The raw books and the sync log entries move. A decision that waits for
+        one of the other books goes with it, and so does its cover image.
+        `book_id` among `other_ids` is ignored. `NotFoundError` if the library
+        lacks one of the books.
+        """
+
+
+class RawBookRepositoryProtocol(Protocol):
+    def keys(self, source: BookSource) -> set[str]:
+        """Return the key of every raw book that `source` gave."""
+
+    def file_paths(self) -> dict[str, Path]:
+        """Map content hash to path for every raw book that is a file."""
+
+    def files(self, book_id: int) -> list[Path]:
+        """Return the path of every file of the book, in path order."""
+
+    def move_file(self, content_hash: str, path: Path) -> None:
+        """Point the raw book of the file with this content at `path`."""
 
 
 class SyncRepositoryProtocol(Protocol):
@@ -446,6 +491,14 @@ class LibraryServiceProtocol(Protocol):
 
     def import_goodreads(self, path: Path) -> SyncSummaryDTO:
         """Add the books of the export at `path` that the library does not hold."""
+
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        """Merge the other books into the book, which keeps all its own values.
+
+        The raw books and the sync log entries of the other books move to the
+        book, and the other books are removed. `book_id` among `other_ids` is
+        ignored. `NotFoundError` if the library lacks one of the books.
+        """
 
 
 class BookFilesServiceProtocol(Protocol):

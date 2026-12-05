@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         IgnoredExtensionsProtocol,
         LocalModelProtocol,
         OpenLibraryProtocol,
+        RawBookRepositoryProtocol,
         SyncRepositoryProtocol,
         TransactionProtocol,
         WebFilesProtocol,
@@ -58,10 +59,12 @@ class LibraryService(LibraryServiceProtocol):
         self,
         *,
         books: BookRepositoryProtocol,
+        raw_books: RawBookRepositoryProtocol,
         syncs: SyncRepositoryProtocol,
         goodreads: GoodreadsExportProtocol,
     ) -> None:
         self._books = books
+        self._raw_books = raw_books
         self._syncs = syncs
         self._goodreads = goodreads
 
@@ -105,10 +108,14 @@ class LibraryService(LibraryServiceProtocol):
         # A book already in the library is left alone: its status and every
         # edit made in the app belong to the user.
         exported = {book["key"]: book for book in self._goodreads.read(path)}
-        known = self._books.keys(BookSource.GOODREADS)
+        known = self._raw_books.keys(BookSource.GOODREADS)
         new = [book for key, book in exported.items() if key not in known]
         self._books.create(new)
         return SyncSummaryDTO(created=len(new), skipped=len(exported) - len(new))
+
+    @override
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        self._books.merge(book_id, other_ids)
 
 
 class BookFilesService(BookFilesServiceProtocol):
@@ -116,17 +123,19 @@ class BookFilesService(BookFilesServiceProtocol):
         self,
         *,
         books: BookRepositoryProtocol,
+        raw_books: RawBookRepositoryProtocol,
         ignored: IgnoredExtensionsProtocol,
         disk: DiskBookFilesProtocol,
     ) -> None:
         self._books = books
+        self._raw_books = raw_books
         self._ignored = ignored
         self._disk = disk
 
     @override
     def scan(self, directory: Path) -> SyncSummaryDTO:
         found = self._disk.find(directory)
-        known = self._books.file_paths()
+        known = self._raw_books.file_paths()
         ignored = self._ignored.extensions()
         unknown = {h: p for h, p in found.items() if h not in known}
         new = [
@@ -140,7 +149,7 @@ class BookFilesService(BookFilesServiceProtocol):
             if known[content_hash] != found[content_hash] and not self._disk.exists(
                 known[content_hash]
             ):
-                self._books.move_file(content_hash, found[content_hash])
+                self._raw_books.move_file(content_hash, found[content_hash])
         self._books.create(new)
         return SyncSummaryDTO(
             created=len(new), skipped=len(stored), ignored=len(unknown) - len(new)
@@ -213,6 +222,7 @@ class ClassificationService(ClassificationServiceProtocol):
         self,
         *,
         books: BookRepositoryProtocol,
+        raw_books: RawBookRepositoryProtocol,
         decisions: DecisionRepositoryProtocol,
         syncs: SyncRepositoryProtocol,
         disk: DiskBookFilesProtocol,
@@ -220,6 +230,7 @@ class ClassificationService(ClassificationServiceProtocol):
         transaction: TransactionProtocol,
     ) -> None:
         self._books = books
+        self._raw_books = raw_books
         self._decisions = decisions
         self._syncs = syncs
         self._disk = disk
@@ -262,7 +273,7 @@ class ClassificationService(ClassificationServiceProtocol):
         held = self._books.fields(book_id)
         if self._decisions.exists(book_id):
             return ClassifyOutcome.ALREADY_WAITING
-        if not (paths := self._books.files(book_id)):
+        if not (paths := self._raw_books.files(book_id)):
             return ClassifyOutcome.NO_FILE
         pages = next((text for path in paths if (text := self._disk.pages(path))), "")
         if not pages:
