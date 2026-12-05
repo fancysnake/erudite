@@ -7,6 +7,7 @@ from django.db import transaction
 
 from erudite.links.book_files.disk import DiskBookFiles
 from erudite.links.db.django.repositories import (
+    BookFileRepository,
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
@@ -46,7 +47,10 @@ class Services(ServicesProtocol):
     @cached_property
     def book_files(self) -> BookFilesService:
         return BookFilesService(
-            books=BookRepository(), ignored=IgnoredExtensions(), disk=DiskBookFiles()
+            books=BookRepository(),
+            files=BookFileRepository(),
+            ignored=IgnoredExtensions(),
+            disk=DiskBookFiles(),
         )
 
     @cached_property

@@ -115,6 +115,23 @@ class RawBook(BookDetails):
         verbose_name_plural = _("raw books")
 
 
+class FileFingerprint(models.Model):
+    """A file as a scan read it; the same path, size and time need no second read."""
+
+    path = models.CharField(_("path"), max_length=4096, unique=True)
+    size = models.PositiveBigIntegerField(_("size"))
+    # Nanoseconds since the epoch, as the file system gives the time.
+    modified = models.BigIntegerField(_("modified"))
+    content_hash = models.CharField(_("content hash"), max_length=64)
+
+    class Meta:
+        verbose_name = _("file fingerprint")
+        verbose_name_plural = _("file fingerprints")
+
+    def __str__(self) -> str:
+        return str(self.path)
+
+
 class Sync(models.Model):
     """The sync log: one entry for each time a source gave values to a book."""
 

@@ -14,6 +14,7 @@ from erudite.links.db.django.models import (
     BookAuthor,
     BookDetails,
     Decision,
+    FileFingerprint,
     IgnoredExtension,
     RawBook,
     Sync,
@@ -21,10 +22,12 @@ from erudite.links.db.django.models import (
 from erudite.pacts import (
     BookDTO,
     BookFieldsData,
+    BookFileRepositoryProtocol,
     BookRepositoryProtocol,
     BookSource,
     BookSummaryDTO,
     DecisionRepositoryProtocol,
+    FileDTO,
     IgnoredExtensionsProtocol,
     NotFoundError,
     PickedWorkData,
@@ -149,11 +152,6 @@ class BookRepository(BookRepositoryProtocol):
         return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
 
     @override
-    def file_paths(self) -> dict[str, Path]:
-        rows = RawBook.objects.filter(source=BookSource.FILE)
-        return {key: Path(path) for key, path in rows.values_list("key", "path")}
-
-    @override
     def create(self, books: list[RawBookData]) -> None:
         with transaction.atomic():
             created = Book.objects.bulk_create(
@@ -174,12 +172,6 @@ class BookRepository(BookRepositoryProtocol):
                 Sync(book=book, sync_type=SyncType(raw["source"]))
                 for book, raw in zip(created, books, strict=True)
             )
-
-    @override
-    def move_file(self, content_hash: str, path: Path) -> None:
-        RawBook.objects.filter(source=BookSource.FILE, key=content_hash).update(
-            path=str(path)
-        )
 
     @override
     def fields(self, book_id: int) -> BookFieldsData:
@@ -248,6 +240,52 @@ class BookRepository(BookRepositoryProtocol):
         # A failed merge keeps its books, so their images go only after it.
         for cover in covers:
             cover.delete(save=False)
+
+
+class BookFileRepository(BookFileRepositoryProtocol):
+    @override
+    def file_paths(self) -> dict[str, Path]:
+        rows = RawBook.objects.filter(source=BookSource.FILE)
+        return {key: Path(path) for key, path in rows.values_list("key", "path")}
+
+    @override
+    def move_file(self, content_hash: str, path: Path) -> None:
+        RawBook.objects.filter(source=BookSource.FILE, key=content_hash).update(
+            path=str(path)
+        )
+
+    @override
+    def rekey_file(self, content_hash: str, new_hash: str) -> None:
+        RawBook.objects.filter(source=BookSource.FILE, key=content_hash).update(
+            key=new_hash
+        )
+
+    @override
+    def fingerprints(self) -> dict[FileDTO, str]:
+        rows = FileFingerprint.objects.values_list(
+            "path", "size", "modified", "content_hash"
+        )
+        return {
+            FileDTO(path=Path(path), size=size, modified=modified): content_hash
+            for path, size, modified, content_hash in rows
+        }
+
+    @override
+    def remember(self, fingerprints: dict[FileDTO, str]) -> None:
+        FileFingerprint.objects.bulk_create(
+            (
+                FileFingerprint(
+                    path=str(file.path),
+                    size=file.size,
+                    modified=file.modified,
+                    content_hash=content_hash,
+                )
+                for file, content_hash in fingerprints.items()
+            ),
+            update_conflicts=True,
+            unique_fields=["path"],
+            update_fields=["size", "modified", "content_hash"],
+        )
 
 
 class SyncRepository(SyncRepositoryProtocol):

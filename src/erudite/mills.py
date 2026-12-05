@@ -34,10 +34,12 @@ if TYPE_CHECKING:
 
     from erudite.pacts import (
         BookDTO,
+        BookFileRepositoryProtocol,
         BookListQuery,
         BookRepositoryProtocol,
         DecisionRepositoryProtocol,
         DiskBookFilesProtocol,
+        FileDTO,
         GoodreadsExportProtocol,
         IgnoredExtensionsProtocol,
         OpenLibraryProtocol,
@@ -115,18 +117,30 @@ class BookFilesService(BookFilesServiceProtocol):
         self,
         *,
         books: BookRepositoryProtocol,
+        files: BookFileRepositoryProtocol,
         ignored: IgnoredExtensionsProtocol,
         disk: DiskBookFilesProtocol,
     ) -> None:
         self._books = books
+        self._files = files
         self._ignored = ignored
         self._disk = disk
 
     @override
     def scan(self, directory: Path) -> SyncSummaryDTO:
-        found = self._disk.find(directory)
-        known = self._books.file_paths()
         ignored = self._ignored.extensions()
+        seen, unread = self._hashes(directory, ignored)
+        found: dict[str, Path] = {}
+        for path, content_hash in seen.items():
+            found.setdefault(content_hash, path)
+        known = self._files.file_paths()
+        stored_at = {path: content_hash for content_hash, path in known.items()}
+        for path, content_hash in seen.items():
+            old = stored_at.get(path)
+            # The content of a stored file changed in place: still that one file.
+            if content_hash not in known and old is not None and old not in found:
+                self._files.rekey_file(old, content_hash)
+                known[content_hash] = known.pop(old)
         unknown = {h: p for h, p in found.items() if h not in known}
         new = [
             self._raw_book(content_hash, path)
@@ -135,15 +149,42 @@ class BookFilesService(BookFilesServiceProtocol):
         ]
         stored = found.keys() & known.keys()
         for content_hash in stored:
+            old_path = known[content_hash]
             # A copy at a second path leaves the stored path alone.
-            if known[content_hash] != found[content_hash] and not self._disk.exists(
-                known[content_hash]
+            if old_path != found[content_hash] and (
+                seen.get(old_path, content_hash) != content_hash
+                or not self._disk.exists(old_path)
             ):
-                self._books.move_file(content_hash, found[content_hash])
+                self._files.move_file(content_hash, found[content_hash])
         self._books.create(new)
         return SyncSummaryDTO(
-            created=len(new), skipped=len(stored), ignored=len(unknown) - len(new)
+            created=len(new),
+            skipped=len(stored),
+            ignored=unread + len(unknown) - len(new),
         )
+
+    def _hashes(
+        self, directory: Path, ignored: set[str]
+    ) -> tuple[dict[Path, str], int]:
+        """Map each file under `directory` to its content hash; count the unread.
+
+        A file is read only when no scan has read it as it is now.
+        """
+        fingerprints = self._files.fingerprints()
+        seen: dict[Path, str] = {}
+        fresh: dict[FileDTO, str] = {}
+        unread = 0
+        for file in self._disk.find(directory):
+            if (content_hash := fingerprints.get(file)) is None:
+                if file.path.suffix.lower().removeprefix(".") in ignored:
+                    unread += 1
+                    continue
+                content_hash = fresh[file] = self._disk.fingerprint(file.path)
+            seen[file.path] = content_hash
+        # shortcut: the fingerprint of a deleted file stays stored, prune when
+        # the table grows past what one query loads fast.
+        self._files.remember(fresh)
+        return seen, unread
 
     def _raw_book(self, content_hash: str, path: Path) -> RawBookData:
         metadata = self._disk.read(path)

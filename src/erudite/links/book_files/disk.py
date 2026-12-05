@@ -11,7 +11,12 @@ from defusedxml.common import DefusedXmlException
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from erudite.pacts import BookFileMetadata, DiskBookFilesProtocol, FileScanError
+from erudite.pacts import (
+    BookFileMetadata,
+    DiskBookFilesProtocol,
+    FileDTO,
+    FileScanError,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -109,26 +114,29 @@ _PDF_ERRORS = (PyPdfError, ValueError, KeyError, TypeError)
 _READERS = {".epub": (_epub, _EPUB_ERRORS), ".pdf": (_pdf, _PDF_ERRORS)}
 
 
-def _by_hash(directory: Path) -> dict[str, Path]:
-    found: dict[str, Path] = {}
-    for path in sorted(directory.resolve().rglob("*")):
-        if path.is_file():
-            with path.open("rb") as file:
-                content_hash = hashlib.file_digest(file, "sha256").hexdigest()
-            found.setdefault(content_hash, path)
-    return found
+def _sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 class DiskBookFiles(DiskBookFilesProtocol):
     @override
-    def find(self, directory: Path) -> dict[str, Path]:
+    def find(self, directory: Path) -> list[FileDTO]:
         if not directory.is_dir():
             msg = f"{directory}: not a directory."
             raise FileScanError(msg)
+        return [
+            FileDTO(path=path, size=stat.st_size, modified=stat.st_mtime_ns)
+            for path in sorted(directory.resolve().rglob("*"))
+            if path.is_file() and (stat := path.stat())
+        ]
+
+    @override
+    def fingerprint(self, path: Path) -> str:
         try:
-            return _by_hash(directory)
+            return _sha256(path)
         except OSError as exc:
-            msg = f"{directory}: {exc}"
+            msg = f"{path}: {exc}"
             raise FileScanError(msg) from exc
 
     @override
