@@ -99,6 +99,7 @@
         <button class="button--primary" type="submit">
           {% translate "Find the selected books on Open Library" %}
         </button>
+        <button type="submit" formaction="{% url 'merge' %}">{% translate "Merge the selected books" %}</button>
       </div>
     </form>
     {% if books.pages > 1 %}

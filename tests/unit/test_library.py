@@ -129,3 +129,11 @@ def test_a_book_listed_twice_is_added_once_as_its_last_line():
 
     assert summary == SyncSummaryDTO(created=2, skipped=0)
     books.create.assert_called_once_with([again, DUNE])
+
+
+def test_a_merge_moves_the_other_books_into_the_kept_one():
+    service, books, _ = _service()
+
+    service.merge(7, [8, 9])
+
+    books.merge.assert_called_once_with(7, [8, 9])

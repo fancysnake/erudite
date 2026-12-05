@@ -29,6 +29,7 @@ from erudite.pacts import (
 from erudite.specs import WORK_ID
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
     from erudite.pacts import (
@@ -103,6 +104,10 @@ class LibraryService(LibraryServiceProtocol):
         new = [book for key, book in exported.items() if key not in known]
         self._books.create(new)
         return SyncSummaryDTO(created=len(new), skipped=len(exported) - len(new))
+
+    @override
+    def merge(self, book_id: int, other_ids: Collection[int]) -> None:
+        self._books.merge(book_id, other_ids)
 
 
 class BookFilesService(BookFilesServiceProtocol):
