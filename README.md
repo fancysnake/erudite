@@ -26,7 +26,7 @@ from writing to a book file. From the repository directory, start the app or
 scan your books:
 
 ```sh
-mise run f:start
+fence --settings fence.erudite.example.jsonc -p 8020 -- mise run start
 fence --settings fence.erudite.example.jsonc --expose-host-path ~/Books -- mise run dj scan_files ~/Books
 ```
 

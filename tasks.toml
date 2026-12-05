@@ -17,10 +17,6 @@ run = "django-admin"
 description = "Start the Django dev server on localhost:8020"
 run = "django-admin runserver localhost:8020"
 
-["f:start"]
-description = "Start the Django dev server on localhost:8020 inside the fence sandbox"
-run = "fence --settings fence.erudite.example.jsonc -p 8020 -- mise run start"
-
 [update]
 description = "Update all dependencies: mise tools, pip, Poetry packages"
 run = [
