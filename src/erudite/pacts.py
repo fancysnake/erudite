@@ -416,7 +416,9 @@ class DiskBookFilesProtocol(Protocol):
     def find(self, directory: Path) -> list[FileDTO]:
         """Return every file under `directory` in path order; none is opened.
 
-        The paths are absolute. `FileScanError` if it is not a directory.
+        The paths are absolute. A file deleted during the walk is left out.
+        `FileScanError` if it is not a directory, or if a file in it cannot be
+        looked at.
         """
 
     def fingerprint(self, path: Path) -> str:

@@ -113,6 +113,19 @@ def test_a_file_read_before_but_not_stored_is_left_out_once_ignored():
     disk.read.assert_not_called()
 
 
+def test_every_ignored_copy_counts_whether_or_not_a_scan_read_it():
+    read, copy, unread = (SHELF / name for name in ("a.pdf", "b.pdf", "c.pdf"))
+    service, _, _, _ = _scanner(
+        on_disk={read: "bb", copy: "bb", unread: "bb"},
+        read_before=[_file(read), _file(copy)],
+        ignored=["pdf"],
+    )
+
+    summary = service.scan(SHELF)
+
+    assert summary == SyncSummaryDTO(created=0, skipped=0, ignored=3)
+
+
 def test_a_file_that_gives_no_title_takes_its_file_name():
     service, books, _, _ = _scanner(on_disk={DUNE_FILE: "bb"})
 
@@ -232,3 +245,17 @@ def test_a_stored_path_that_holds_other_content_gives_way_to_the_moved_file():
     files.move_file.assert_called_once_with("aa", moved)
     files.rekey_file.assert_not_called()
     assert [book["key"] for book in books.create.call_args.args[0]] == ["bb"]
+
+
+def test_two_stored_files_changed_to_equal_content_give_one_the_new_hash():
+    service, books, files, _ = _scanner(
+        on_disk={MORT_FILE: "cc", DUNE_FILE: "cc"},
+        known={"aa": MORT_FILE, "bb": DUNE_FILE},
+    )
+
+    summary = service.scan(SHELF)
+
+    assert summary == SyncSummaryDTO(created=0, skipped=1)
+    files.rekey_file.assert_called_once_with("aa", "cc")
+    files.move_file.assert_not_called()
+    books.create.assert_called_once_with([])

@@ -29,7 +29,7 @@ from erudite.pacts import (
 from erudite.specs import WORK_ID
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
     from erudite.pacts import (
@@ -112,6 +112,40 @@ class LibraryService(LibraryServiceProtocol):
         self._books.merge(book_id, other_ids)
 
 
+def _is_ignored(path: Path, ignored: set[str]) -> bool:
+    return path.suffix.lower().removeprefix(".") in ignored
+
+
+def _changes(
+    known: dict[str, Path],
+    *,
+    seen: dict[Path, str],
+    found: dict[str, Path],
+    exists: Callable[[Path], bool],
+) -> tuple[dict[str, str], dict[str, Path]]:
+    """Decide which stored files changed in place and which moved.
+
+    `known` maps each stored hash to its path, `seen` each path on the shelf to
+    its hash, `found` each hash on the shelf to its first path. Return the old
+    hash under each new one, and the new path under each moved hash.
+    """
+    rekeys: dict[str, str] = {}
+    moves: dict[str, Path] = {}
+    for content_hash, path in known.items():
+        current = seen.get(path)
+        if (first := found.get(content_hash)) is None:
+            # Changed in place: the stored path holds content no book has.
+            if current is not None and current not in known:
+                # One stored file per new hash: the hash is a unique key.
+                rekeys.setdefault(current, content_hash)
+            continue
+        replaced = current is not None and current != content_hash
+        # A copy at a second path leaves the stored path alone.
+        if first != path and (replaced or not exists(path)):
+            moves[content_hash] = first
+    return rekeys, moves
+
+
 class BookFilesService(BookFilesServiceProtocol):
     def __init__(
         self,
@@ -134,34 +168,25 @@ class BookFilesService(BookFilesServiceProtocol):
         for path, content_hash in seen.items():
             found.setdefault(content_hash, path)
         known = self._files.file_paths()
-        stored_at = {path: content_hash for content_hash, path in known.items()}
-        for path, content_hash in seen.items():
-            old = stored_at.get(path)
-            # The content of a stored file changed in place: still that one file.
-            if content_hash not in known and old is not None and old not in found:
-                self._files.rekey_file(old, content_hash)
-                known[content_hash] = known.pop(old)
-        unknown = {h: p for h, p in found.items() if h not in known}
-        new = [
-            self._raw_book(content_hash, path)
-            for content_hash, path in unknown.items()
-            if path.suffix.lower().removeprefix(".") not in ignored
-        ]
-        stored = found.keys() & known.keys()
-        for content_hash in stored:
-            old_path = known[content_hash]
-            # A copy at a second path leaves the stored path alone.
-            if old_path != found[content_hash] and (
-                seen.get(old_path, content_hash) != content_hash
-                or not self._disk.exists(old_path)
-            ):
-                self._files.move_file(content_hash, found[content_hash])
+        rekeys, moves = _changes(
+            known, seen=seen, found=found, exists=self._disk.exists
+        )
+        unknown = {h: p for h, p in found.items() if h not in known and h not in rekeys}
+        left_out = {h for h, p in unknown.items() if _is_ignored(p, ignored)}
+        new = [self._raw_book(h, p) for h, p in unknown.items() if h not in left_out]
+        self._update_stored(rekeys, moves)
         self._books.create(new)
         return SyncSummaryDTO(
             created=len(new),
-            skipped=len(stored),
-            ignored=unread + len(unknown) - len(new),
+            skipped=len(found) - len(unknown),
+            ignored=unread + sum(h in left_out for h in seen.values()),
         )
+
+    def _update_stored(self, rekeys: dict[str, str], moves: dict[str, Path]) -> None:
+        for new_hash, old_hash in rekeys.items():
+            self._files.rekey_file(old_hash, new_hash)
+        for content_hash, path in moves.items():
+            self._files.move_file(content_hash, path)
 
     def _hashes(
         self, directory: Path, ignored: set[str]
@@ -176,7 +201,7 @@ class BookFilesService(BookFilesServiceProtocol):
         unread = 0
         for file in self._disk.find(directory):
             if (content_hash := fingerprints.get(file)) is None:
-                if file.path.suffix.lower().removeprefix(".") in ignored:
+                if _is_ignored(file.path, ignored):
                     unread += 1
                     continue
                 content_hash = fresh[file] = self._disk.fingerprint(file.path)

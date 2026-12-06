@@ -57,6 +57,40 @@ def test_find_returns_absolute_paths(tmp_path, monkeypatch):
     assert [file.path for file in DiskBookFiles().find(Path())] == [mort]
 
 
+def test_find_skips_a_file_deleted_during_the_walk(tmp_path, monkeypatch):
+    mort = write_epub(tmp_path / "mort.epub", title="Mort")
+    dune = write_pdf(tmp_path / "dune.pdf", Title="Dune")
+    stamp = _file(mort)
+    stat = Path.stat
+
+    def delete_then_stat(path, **options):
+        if path == dune:
+            dune.unlink(missing_ok=True)
+        return stat(path, **options)
+
+    monkeypatch.setattr(Path, "stat", delete_then_stat)
+
+    assert DiskBookFiles().find(tmp_path) == [stamp]
+
+
+def test_find_skips_a_link_that_leads_to_no_file(tmp_path):
+    (tmp_path / "dangling.epub").symlink_to("missing.epub")
+    (tmp_path / "loop.epub").symlink_to("loop.epub")
+
+    assert not DiskBookFiles().find(tmp_path)
+
+
+def test_find_reports_a_file_it_cannot_look_at(tmp_path, request):
+    shelf = tmp_path / "shelf"
+    shelf.mkdir()
+    write_epub(shelf / "mort.epub", title="Mort")
+    shelf.chmod(0o400)
+    request.addfinalizer(lambda: shelf.chmod(0o700))
+
+    with pytest.raises(FileScanError, match="Permission denied"):
+        DiskBookFiles().find(shelf)
+
+
 def test_find_rejects_a_path_that_is_no_directory(tmp_path):
     with pytest.raises(FileScanError, match=r"missing: not a directory\.$"):
         DiskBookFiles().find(tmp_path / "missing")

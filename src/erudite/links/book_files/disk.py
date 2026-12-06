@@ -1,9 +1,11 @@
 """Files in a directory on this machine, opened for reading only."""
 
+import errno
 import hashlib
 import re
 import zipfile
 import zlib
+from stat import S_ISREG
 from typing import TYPE_CHECKING, override
 
 from defusedxml import ElementTree
@@ -19,6 +21,7 @@ from erudite.pacts import (
 )
 
 if TYPE_CHECKING:
+    from os import stat_result
     from pathlib import Path
     from xml.etree.ElementTree import Element
 
@@ -119,17 +122,36 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def _status(path: Path) -> stat_result | None:
+    try:
+        return path.stat()
+    except OSError as exc:
+        # A deleted file, a dangling link or a link loop is no file to scan.
+        if exc.errno in {errno.ENOENT, errno.ELOOP}:
+            return None
+        raise
+
+
+def _files(directory: Path) -> list[FileDTO]:
+    found = []
+    for path in sorted(directory.resolve().rglob("*")):
+        if (status := _status(path)) and S_ISREG(status.st_mode):
+            file = FileDTO(path=path, size=status.st_size, modified=status.st_mtime_ns)
+            found.append(file)
+    return found
+
+
 class DiskBookFiles(DiskBookFilesProtocol):
     @override
     def find(self, directory: Path) -> list[FileDTO]:
         if not directory.is_dir():
             msg = f"{directory}: not a directory."
             raise FileScanError(msg)
-        return [
-            FileDTO(path=path, size=stat.st_size, modified=stat.st_mtime_ns)
-            for path in sorted(directory.resolve().rglob("*"))
-            if path.is_file() and (stat := path.stat())
-        ]
+        try:
+            return _files(directory)
+        except OSError as exc:
+            msg = f"{directory}: {exc}"
+            raise FileScanError(msg) from exc
 
     @override
     def fingerprint(self, path: Path) -> str:
