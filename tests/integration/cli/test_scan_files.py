@@ -1,3 +1,5 @@
+import hashlib
+import os
 from io import StringIO
 
 import pytest
@@ -94,6 +96,38 @@ def test_a_renamed_file_keeps_its_raw_book_under_the_new_path(shelf):
     assert output == "Files added: 0. Already known: 2. Ignored: 0.\n"
     assert RawBook.objects.get(title="Mort").path == str(shelf / "pratchett-mort.epub")
     assert Book.objects.count() == len(["Mort", "scan_0042"])
+
+
+def test_a_rescan_reads_only_the_file_that_was_added(shelf, monkeypatch):
+    _run("scan_files", str(shelf))
+    added = write_epub(shelf / "sourcery.epub", title="Sourcery")
+    read = []
+    digest = hashlib.file_digest
+    monkeypatch.setattr(
+        hashlib,
+        "file_digest",
+        lambda file, name: read.append(file.name) or digest(file, name),
+    )
+
+    output = _run("scan_files", str(shelf))
+
+    assert output == "Files added: 1. Already known: 2. Ignored: 0.\n"
+    assert read == [str(added)]
+
+
+def test_a_file_whose_content_changed_in_place_stays_one_book(shelf):
+    _run("scan_files", str(shelf))
+    write_epub(shelf / "mort.epub", title="Mort, second edition")
+    os.utime(shelf / "mort.epub", ns=(1, 1))
+
+    output = _run("scan_files", str(shelf))
+
+    assert output == "Files added: 0. Already known: 2. Ignored: 0.\n"
+    assert [str(book) for book in Book.objects.all()] == ["Mort", "scan_0042"]
+    assert (
+        RawBook.objects.get(title="Mort").key
+        == hashlib.sha256((shelf / "mort.epub").read_bytes()).hexdigest()
+    )
 
 
 def test_a_file_with_an_ignored_extension_is_not_stored(shelf):

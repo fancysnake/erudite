@@ -1,11 +1,13 @@
 """Files in a directory on this machine, opened for reading only."""
 
+import errno
 import hashlib
 import posixpath
 import re
 import zipfile
 import zlib
 from html.parser import HTMLParser
+from stat import S_ISREG
 from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.parse import unquote
 
@@ -14,10 +16,16 @@ from defusedxml.common import DefusedXmlException
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from erudite.pacts import BookFileMetadata, DiskBookFilesProtocol, FileScanError
+from erudite.pacts import (
+    BookFileMetadata,
+    DiskBookFilesProtocol,
+    FileDTO,
+    FileScanError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from os import stat_result
     from pathlib import Path
     from xml.etree.ElementTree import Element
 
@@ -195,26 +203,48 @@ _FORMATS = {
 }
 
 
-def _by_hash(directory: Path) -> dict[str, Path]:
-    found: dict[str, Path] = {}
+def _sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def _status(path: Path) -> stat_result | None:
+    try:
+        return path.stat()
+    except OSError as exc:
+        # A deleted file, a dangling link or a link loop is no file to scan.
+        if exc.errno in {errno.ENOENT, errno.ELOOP}:
+            return None
+        raise
+
+
+def _files(directory: Path) -> list[FileDTO]:
+    found = []
     for path in sorted(directory.resolve().rglob("*")):
-        if path.is_file():
-            with path.open("rb") as file:
-                content_hash = hashlib.file_digest(file, "sha256").hexdigest()
-            found.setdefault(content_hash, path)
+        if (status := _status(path)) and S_ISREG(status.st_mode):
+            file = FileDTO(path=path, size=status.st_size, modified=status.st_mtime_ns)
+            found.append(file)
     return found
 
 
 class DiskBookFiles(DiskBookFilesProtocol):
     @override
-    def find(self, directory: Path) -> dict[str, Path]:
+    def find(self, directory: Path) -> list[FileDTO]:
         if not directory.is_dir():
             msg = f"{directory}: not a directory."
             raise FileScanError(msg)
         try:
-            return _by_hash(directory)
+            return _files(directory)
         except OSError as exc:
             msg = f"{directory}: {exc}"
+            raise FileScanError(msg) from exc
+
+    @override
+    def fingerprint(self, path: Path) -> str:
+        try:
+            return _sha256(path)
+        except OSError as exc:
+            msg = f"{path}: {exc}"
             raise FileScanError(msg) from exc
 
     @override

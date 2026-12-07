@@ -139,6 +139,18 @@ class FileScanError(Exception):
     """The directory cannot be scanned for book files."""
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FileDTO:
+    """A file as its directory describes it, without a read of its content.
+
+    `modified` is the time of the last change, in nanoseconds since the epoch.
+    """
+
+    path: Path
+    size: int
+    modified: int
+
+
 class BookFileMetadata(TypedDict):
     """What a book file says about itself; empty where it says nothing."""
 
@@ -402,14 +414,8 @@ class RawBookRepositoryProtocol(Protocol):
     def keys(self, source: BookSource) -> set[str]:
         """Return the key of every raw book that `source` gave."""
 
-    def file_paths(self) -> dict[str, Path]:
-        """Map content hash to path for every raw book that is a file."""
-
     def files(self, book_id: int) -> list[Path]:
         """Return the path of every file of the book, in path order."""
-
-    def move_file(self, content_hash: str, path: Path) -> None:
-        """Point the raw book of the file with this content at `path`."""
 
 
 class SyncRepositoryProtocol(Protocol):
@@ -445,17 +451,41 @@ class DecisionRepositoryProtocol(Protocol):
         """
 
 
+class BookFileRepositoryProtocol(Protocol):
+    def file_paths(self) -> dict[str, Path]:
+        """Map content hash to path for every raw book that is a file."""
+
+    def move_file(self, content_hash: str, path: Path) -> None:
+        """Point the raw book of the file with this content at `path`."""
+
+    def rekey_file(self, content_hash: str, new_hash: str) -> None:
+        """Give the raw book of the file with this content the hash `new_hash`."""
+
+    def fingerprints(self) -> dict[FileDTO, str]:
+        """Map every file a scan has read, as it was then, to its content hash."""
+
+    def remember(self, fingerprints: dict[FileDTO, str]) -> None:
+        """Store the content hash of each file; a path stored before is replaced."""
+
+
 class IgnoredExtensionsProtocol(Protocol):
     def extensions(self) -> set[str]:
         """Return the extensions the user ignores: lowercase, without the dot."""
 
 
 class DiskBookFilesProtocol(Protocol):
-    def find(self, directory: Path) -> dict[str, Path]:
-        """Map content hash to path for every file under `directory`.
+    def find(self, directory: Path) -> list[FileDTO]:
+        """Return every file under `directory` in path order; none is opened.
 
-        Of files with equal content, the first path in sort order stays.
-        `FileScanError` if the directory or a file cannot be read.
+        The paths are absolute. A file deleted during the walk is left out.
+        `FileScanError` if it is not a directory, or if a file in it cannot be
+        looked at.
+        """
+
+    def fingerprint(self, path: Path) -> str:
+        """Return the SHA-256 of the content in hex: a read of the whole file.
+
+        `FileScanError` if the file cannot be opened or read.
         """
 
     def read(self, path: Path) -> BookFileMetadata:
@@ -505,10 +535,15 @@ class BookFilesServiceProtocol(Protocol):
     def scan(self, directory: Path) -> SyncSummaryDTO:
         """Add each file under `directory` that is not stored, as a book.
 
-        A new file with an ignored extension is left out and counted in
-        `ignored`. A stored file found at a new path, while its old path is gone,
-        gets the new path. `skipped` counts every file that was already stored,
-        moved ones included.
+        Only a file that is new, or whose size or modification time changed
+        since a scan read it, is read. A file with an ignored extension that no
+        scan has read is not read and is counted in `ignored`. Of files with
+        equal content, the first path in sort order counts.
+
+        A stored file found at a new path gets the new path when its old path
+        is gone or holds other content. A stored file whose content changed in
+        place stays one raw book, under the new content hash. `skipped` counts
+        every content that was already stored, moved and changed ones included.
         """
 
 

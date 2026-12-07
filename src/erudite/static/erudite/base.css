@@ -398,6 +398,7 @@ th.books__pick {
 
 .facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (width < 36rem) {

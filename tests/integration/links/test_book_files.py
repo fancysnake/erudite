@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from erudite.links.book_files.disk import DiskBookFiles
-from erudite.pacts import FileScanError
+from erudite.pacts import FileDTO, FileScanError
 from tests.book_files import (
     add_package,
     container_xml,
@@ -25,7 +25,12 @@ def _hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_find_maps_the_hash_of_every_file_below_the_directory(tmp_path):
+def _file(path):
+    stat = path.stat()
+    return FileDTO(path=path, size=stat.st_size, modified=stat.st_mtime_ns)
+
+
+def test_find_returns_every_file_below_the_directory_in_path_order(tmp_path):
     (tmp_path / "shelf").mkdir()
     mort = write_epub(tmp_path / "shelf" / "mort.EPUB", title="Mort")
     dune = write_pdf(tmp_path / "dune.pdf", Title="Dune")
@@ -35,21 +40,57 @@ def test_find_maps_the_hash_of_every_file_below_the_directory(tmp_path):
 
     found = DiskBookFiles().find(tmp_path)
 
-    assert found == {_hash(cover): cover, _hash(dune): dune, _hash(mort): mort}
+    assert found == [_file(cover), _file(dune), _file(mort)]
+    assert found[0].size == len(b"not a book")
 
 
-def test_find_keeps_the_first_path_of_files_with_equal_content(tmp_path):
-    first = write_epub(tmp_path / "a.epub", title="Mort")
-    (tmp_path / "b.epub").write_bytes(first.read_bytes())
+def test_find_opens_no_file(tmp_path):
+    mort = write_epub(tmp_path / "mort.epub", title="Mort")
+    stamp = _file(mort)
+    mort.chmod(0)
 
-    assert DiskBookFiles().find(tmp_path) == {_hash(first): first}
+    assert DiskBookFiles().find(tmp_path) == [stamp]
 
 
 def test_find_returns_absolute_paths(tmp_path, monkeypatch):
     mort = write_epub(tmp_path / "mort.epub", title="Mort")
     monkeypatch.chdir(tmp_path)
 
-    assert list(DiskBookFiles().find(Path()).values()) == [mort]
+    assert [file.path for file in DiskBookFiles().find(Path())] == [mort]
+
+
+def test_find_skips_a_file_deleted_during_the_walk(tmp_path, monkeypatch):
+    mort = write_epub(tmp_path / "mort.epub", title="Mort")
+    dune = write_pdf(tmp_path / "dune.pdf", Title="Dune")
+    stamp = _file(mort)
+    stat = Path.stat
+
+    def delete_then_stat(path, **options):
+        if path == dune:
+            dune.unlink(missing_ok=True)
+        return stat(path, **options)
+
+    monkeypatch.setattr(Path, "stat", delete_then_stat)
+
+    assert DiskBookFiles().find(tmp_path) == [stamp]
+
+
+def test_find_skips_a_link_that_leads_to_no_file(tmp_path):
+    (tmp_path / "dangling.epub").symlink_to("missing.epub")
+    (tmp_path / "loop.epub").symlink_to("loop.epub")
+
+    assert not DiskBookFiles().find(tmp_path)
+
+
+def test_find_reports_a_file_it_cannot_look_at(tmp_path, request):
+    shelf = tmp_path / "shelf"
+    shelf.mkdir()
+    write_epub(shelf / "mort.epub", title="Mort")
+    shelf.chmod(0o400)
+    request.addfinalizer(lambda: shelf.chmod(0o700))
+
+    with pytest.raises(FileScanError, match="Permission denied"):
+        DiskBookFiles().find(shelf)
 
 
 def test_find_rejects_a_path_that_is_no_directory(tmp_path):
@@ -57,11 +98,18 @@ def test_find_rejects_a_path_that_is_no_directory(tmp_path):
         DiskBookFiles().find(tmp_path / "missing")
 
 
-def test_find_reports_a_file_it_cannot_open(tmp_path):
-    write_epub(tmp_path / "mort.epub", title="Mort").chmod(0)
+def test_fingerprint_is_the_sha256_of_the_content(tmp_path):
+    mort = write_epub(tmp_path / "mort.epub", title="Mort")
+
+    assert DiskBookFiles().fingerprint(mort) == _hash(mort)
+
+
+def test_fingerprint_reports_a_file_it_cannot_open(tmp_path):
+    mort = write_epub(tmp_path / "mort.epub", title="Mort")
+    mort.chmod(0)
 
     with pytest.raises(FileScanError, match="Permission denied"):
-        DiskBookFiles().find(tmp_path)
+        DiskBookFiles().fingerprint(mort)
 
 
 def test_an_epub_gives_its_title_authors_and_isbn(tmp_path):
