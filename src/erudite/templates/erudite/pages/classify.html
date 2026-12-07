@@ -1,0 +1,35 @@
+{% extends "erudite/base.html" %}
+{% load i18n %}
+{% block title %}
+  {% translate "Classify from the file" %}
+{% endblock title %}
+{% block content %}
+  <p class="actions">
+    <a href="{% url 'book' decision.book_id %}">{% translate "Back to the book" %}</a>
+    {% if queue %}
+      <a href="{{ after }}">{% translate "Skip this book" %}</a>
+    {% endif %}
+  </p>
+  <h1>{% translate "Classify from the file" %}</h1>
+  <p>
+    {% if decision.authors %}
+      {% blocktranslate with title=decision.title authors=decision.authors|join:", " trimmed %}
+        The library holds this book as “{{ title }}” by {{ authors }}.
+      {% endblocktranslate %}
+    {% else %}
+      {% blocktranslate with title=decision.title trimmed %}
+        The library holds this book as “{{ title }}”, with no author.
+      {% endblocktranslate %}
+    {% endif %}
+  </p>
+  <div id="decision"
+       hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+       {% if not decision.changes %}hx-post="{% url 'classify_read' decision.book_id %}" hx-trigger="load"{% endif %}
+       aria-live="polite">
+    {% if decision.changes %}
+      {% include "erudite/parts/decision.html" with note="" failure="" %}
+    {% else %}
+      <p class="loading">{% translate "The local model reads the file…" %}</p>
+    {% endif %}
+  </div>
+{% endblock content %}

@@ -20,6 +20,7 @@ from erudite.links.db.django.repositories import (
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
+    RawBookRepository,
     SyncRepository,
 )
 from erudite.pacts import (
@@ -129,7 +130,7 @@ def test_keys_and_file_paths_are_those_of_one_source():
     books = BookRepository()
     books.create([MORT_BOOK, SOURCERY, MORT_FILE])
 
-    assert books.keys(BookSource.GOODREADS) == {"386372", "34499"}
+    assert RawBookRepository().keys(BookSource.GOODREADS) == {"386372", "34499"}
     assert BookFileRepository().file_paths() == {"aa": Path("/books/mort.epub")}
     assert books.count() == len(["shelf", MORT_BOOK, SOURCERY, MORT_FILE])
 
@@ -495,6 +496,31 @@ def test_the_sync_counts_are_the_books_each_sync_reached_once():
     Sync.objects.create(book=mort, sync_type="open_library")
 
     assert SyncRepository().counts() == {SyncType.OPEN_LIBRARY: 2, SyncType.FILE: 1}
+
+
+def test_the_files_of_a_book_are_the_paths_of_its_file_raw_books_in_order():
+    BookRepository().create([DUNE_FILE, MORT_FILE])
+    mort, dune = Book.objects.get(title="Mort"), Book.objects.get(title="dune")
+    RawBook.objects.filter(key="aa").update(book=dune)
+
+    assert RawBookRepository().files(dune.pk) == [
+        Path("/books/dune.pdf"),
+        Path("/books/mort.epub"),
+    ]
+    assert not RawBookRepository().files(mort.pk)
+
+
+def test_a_waiting_decision_is_given_and_removed():
+    book = _mort()
+    repository = DecisionRepository()
+    assert repository.get(book.pk) is None
+
+    repository.create(book.pk, {"title": "Mort!", "authors": ["Terry Pratchett"]})
+
+    assert repository.get(book.pk) == {"title": "Mort!", "authors": ["Terry Pratchett"]}
+    repository.delete(book.pk)
+    assert repository.get(book.pk) is None
+    assert not Decision.objects.exists()
 
 
 def test_a_second_decision_for_a_book_is_not_stored_and_the_first_stays():

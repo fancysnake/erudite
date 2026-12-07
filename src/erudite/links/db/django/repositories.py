@@ -33,6 +33,7 @@ from erudite.pacts import (
     PickedWorkData,
     RawBookData,
     RawBookDTO,
+    RawBookRepositoryProtocol,
     ReadingDTO,
     SyncRepositoryProtocol,
     SyncType,
@@ -148,10 +149,6 @@ class BookRepository(BookRepositoryProtocol):
         )
 
     @override
-    def keys(self, source: BookSource) -> set[str]:
-        return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
-
-    @override
     def create(self, books: list[RawBookData]) -> None:
         with transaction.atomic():
             created = Book.objects.bulk_create(
@@ -242,6 +239,19 @@ class BookRepository(BookRepositoryProtocol):
             cover.delete(save=False)
 
 
+class RawBookRepository(RawBookRepositoryProtocol):
+    @override
+    def keys(self, source: BookSource) -> set[str]:
+        return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
+
+    @override
+    def files(self, book_id: int) -> list[Path]:
+        rows = RawBook.objects.filter(source=BookSource.FILE, book_id=book_id)
+        return [
+            Path(path) for path in rows.order_by("path").values_list("path", flat=True)
+        ]
+
+
 class BookFileRepository(BookFileRepositoryProtocol):
     @override
     def file_paths(self) -> dict[str, Path]:
@@ -312,6 +322,19 @@ class DecisionRepository(DecisionRepositoryProtocol):
             book_id=book_id, defaults={"proposed": proposed}
         )
         return created
+
+    @override
+    def get(self, book_id: int) -> BookFieldsData | None:
+        proposed: BookFieldsData | None = (
+            Decision.objects.filter(book_id=book_id)
+            .values_list("proposed", flat=True)
+            .first()
+        )
+        return proposed
+
+    @override
+    def delete(self, book_id: int) -> None:
+        Decision.objects.filter(book_id=book_id).delete()
 
     @override
     def drop_fields(self, book_id: int, names: Collection[str]) -> None:

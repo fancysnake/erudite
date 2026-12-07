@@ -31,7 +31,9 @@ def _file(path, *, size=1, modified=1):
     return FileDTO(path=path, size=size, modified=modified)
 
 
-def _scanner(*, on_disk, known=None, read_before=(), ignored=(), elsewhere=()):
+def _scanner(
+    *, on_disk, known=None, read_before=(), ignored=(), elsewhere=(), metadata=None
+):
     """Return the service and its mocks: books, files, disk.
 
     `on_disk` maps each path under the shelf to its content hash, `known` each
@@ -48,7 +50,7 @@ def _scanner(*, on_disk, known=None, read_before=(), ignored=(), elsewhere=()):
     disk.find.return_value = [_file(path) for path in on_disk]
     disk.fingerprint.side_effect = on_disk.__getitem__
     disk.read.side_effect = lambda path: (
-        MORT_METADATA if path == MORT_FILE else NO_METADATA
+        (metadata or MORT_METADATA) if path == MORT_FILE else NO_METADATA
     )
     disk.exists.side_effect = lambda path: path in {*on_disk, *elsewhere}
     service = BookFilesService(
@@ -259,3 +261,12 @@ def test_two_stored_files_changed_to_equal_content_give_one_the_new_hash():
     files.rekey_file.assert_called_once_with("aa", "cc")
     files.move_file.assert_not_called()
     books.create.assert_called_once_with([])
+
+
+def test_a_file_isbn_whose_check_digit_is_wrong_is_left_out():
+    metadata = {**MORT_METADATA, "isbn10": "0552131068", "isbn13": "9780552131064"}
+    service, books, _, _ = _scanner(on_disk={MORT_FILE: "aa"}, metadata=metadata)
+
+    service.scan(SHELF)
+
+    books.create.assert_called_once_with([{**MORT_BOOK, "isbn10": "", "isbn13": ""}])
