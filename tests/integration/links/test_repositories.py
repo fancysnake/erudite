@@ -10,11 +10,13 @@ from erudite.links.db.django.models import (
     Author,
     Book,
     Decision,
+    FileFingerprint,
     IgnoredExtension,
     RawBook,
     Sync,
 )
 from erudite.links.db.django.repositories import (
+    BookFileRepository,
     BookRepository,
     DecisionRepository,
     IgnoredExtensions,
@@ -24,6 +26,7 @@ from erudite.pacts import (
     BookDTO,
     BookSource,
     BookSummaryDTO,
+    FileDTO,
     NotFoundError,
     ReadingDTO,
     ReadingStatus,
@@ -127,21 +130,48 @@ def test_keys_and_file_paths_are_those_of_one_source():
     books.create([MORT_BOOK, SOURCERY, MORT_FILE])
 
     assert books.keys(BookSource.GOODREADS) == {"386372", "34499"}
-    assert books.file_paths() == {"aa": Path("/books/mort.epub")}
+    assert BookFileRepository().file_paths() == {"aa": Path("/books/mort.epub")}
     assert books.count() == len(["shelf", MORT_BOOK, SOURCERY, MORT_FILE])
 
 
 def test_move_file_changes_the_path_of_the_file_with_that_content():
-    books = BookRepository()
-    books.create([MORT_FILE, DUNE_FILE, MORT_BOOK | {"key": "aa"}])
+    BookRepository().create([MORT_FILE, DUNE_FILE, MORT_BOOK | {"key": "aa"}])
+    files = BookFileRepository()
 
-    books.move_file("aa", Path("/sorted/mort.epub"))
+    files.move_file("aa", Path("/sorted/mort.epub"))
 
-    assert books.file_paths() == {
+    assert files.file_paths() == {
         "aa": Path("/sorted/mort.epub"),
         "bb": Path("/books/dune.pdf"),
     }
     assert not RawBook.objects.get(source=BookSource.GOODREADS).path
+
+
+def test_rekey_file_changes_the_hash_of_the_file_with_that_content():
+    BookRepository().create([MORT_FILE, DUNE_FILE, MORT_BOOK | {"key": "aa"}])
+    files = BookFileRepository()
+
+    files.rekey_file("aa", "cc")
+
+    assert files.file_paths() == {
+        "cc": Path("/books/mort.epub"),
+        "bb": Path("/books/dune.pdf"),
+    }
+    assert RawBook.objects.get(source=BookSource.GOODREADS).key == "aa"
+
+
+def test_remember_stores_each_file_and_replaces_a_path_stored_before():
+    files = BookFileRepository()
+    mort = FileDTO(path=Path("/books/mort.epub"), size=5 * 2**32, modified=2**62)
+    dune = FileDTO(path=Path("/books/dune.pdf"), size=1, modified=1)
+    files.remember({mort: "aa", dune: "bb"})
+    changed = FileDTO(path=dune.path, size=2, modified=3)
+
+    files.remember({changed: "cc"})
+    files.remember({})
+
+    assert files.fingerprints() == {mort: "aa", changed: "cc"}
+    assert str(FileFingerprint.objects.get(content_hash="cc")) == "/books/dune.pdf"
 
 
 def test_ignored_extensions_are_the_stored_extensions():

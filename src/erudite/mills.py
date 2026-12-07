@@ -29,15 +29,17 @@ from erudite.pacts import (
 from erudite.specs import WORK_ID
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
     from erudite.pacts import (
         BookDTO,
+        BookFileRepositoryProtocol,
         BookListQuery,
         BookRepositoryProtocol,
         DecisionRepositoryProtocol,
         DiskBookFilesProtocol,
+        FileDTO,
         GoodreadsExportProtocol,
         IgnoredExtensionsProtocol,
         OpenLibraryProtocol,
@@ -110,40 +112,104 @@ class LibraryService(LibraryServiceProtocol):
         self._books.merge(book_id, other_ids)
 
 
+def _is_ignored(path: Path, ignored: set[str]) -> bool:
+    return path.suffix.lower().removeprefix(".") in ignored
+
+
+def _changes(
+    known: dict[str, Path],
+    *,
+    seen: dict[Path, str],
+    found: dict[str, Path],
+    exists: Callable[[Path], bool],
+) -> tuple[dict[str, str], dict[str, Path]]:
+    """Decide which stored files changed in place and which moved.
+
+    `known` maps each stored hash to its path, `seen` each path on the shelf to
+    its hash, `found` each hash on the shelf to its first path. Return the old
+    hash under each new one, and the new path under each moved hash.
+    """
+    rekeys: dict[str, str] = {}
+    moves: dict[str, Path] = {}
+    for content_hash, path in known.items():
+        current = seen.get(path)
+        if (first := found.get(content_hash)) is None:
+            # Changed in place: the stored path holds content no book has.
+            if current is not None and current not in known:
+                # One stored file per new hash: the hash is a unique key.
+                rekeys.setdefault(current, content_hash)
+            continue
+        replaced = current is not None and current != content_hash
+        # A copy at a second path leaves the stored path alone.
+        if first != path and (replaced or not exists(path)):
+            moves[content_hash] = first
+    return rekeys, moves
+
+
 class BookFilesService(BookFilesServiceProtocol):
     def __init__(
         self,
         *,
         books: BookRepositoryProtocol,
+        files: BookFileRepositoryProtocol,
         ignored: IgnoredExtensionsProtocol,
         disk: DiskBookFilesProtocol,
     ) -> None:
         self._books = books
+        self._files = files
         self._ignored = ignored
         self._disk = disk
 
     @override
     def scan(self, directory: Path) -> SyncSummaryDTO:
-        found = self._disk.find(directory)
-        known = self._books.file_paths()
         ignored = self._ignored.extensions()
-        unknown = {h: p for h, p in found.items() if h not in known}
-        new = [
-            self._raw_book(content_hash, path)
-            for content_hash, path in unknown.items()
-            if path.suffix.lower().removeprefix(".") not in ignored
-        ]
-        stored = found.keys() & known.keys()
-        for content_hash in stored:
-            # A copy at a second path leaves the stored path alone.
-            if known[content_hash] != found[content_hash] and not self._disk.exists(
-                known[content_hash]
-            ):
-                self._books.move_file(content_hash, found[content_hash])
+        seen, unread = self._hashes(directory, ignored)
+        found: dict[str, Path] = {}
+        for path, content_hash in seen.items():
+            found.setdefault(content_hash, path)
+        known = self._files.file_paths()
+        rekeys, moves = _changes(
+            known, seen=seen, found=found, exists=self._disk.exists
+        )
+        unknown = {h: p for h, p in found.items() if h not in known and h not in rekeys}
+        left_out = {h for h, p in unknown.items() if _is_ignored(p, ignored)}
+        new = [self._raw_book(h, p) for h, p in unknown.items() if h not in left_out]
+        self._update_stored(rekeys, moves)
         self._books.create(new)
         return SyncSummaryDTO(
-            created=len(new), skipped=len(stored), ignored=len(unknown) - len(new)
+            created=len(new),
+            skipped=len(found) - len(unknown),
+            ignored=unread + sum(h in left_out for h in seen.values()),
         )
+
+    def _update_stored(self, rekeys: dict[str, str], moves: dict[str, Path]) -> None:
+        for new_hash, old_hash in rekeys.items():
+            self._files.rekey_file(old_hash, new_hash)
+        for content_hash, path in moves.items():
+            self._files.move_file(content_hash, path)
+
+    def _hashes(
+        self, directory: Path, ignored: set[str]
+    ) -> tuple[dict[Path, str], int]:
+        """Map each file under `directory` to its content hash; count the unread.
+
+        A file is read only when no scan has read it as it is now.
+        """
+        fingerprints = self._files.fingerprints()
+        seen: dict[Path, str] = {}
+        fresh: dict[FileDTO, str] = {}
+        unread = 0
+        for file in self._disk.find(directory):
+            if (content_hash := fingerprints.get(file)) is None:
+                if _is_ignored(file.path, ignored):
+                    unread += 1
+                    continue
+                content_hash = fresh[file] = self._disk.fingerprint(file.path)
+            seen[file.path] = content_hash
+        # shortcut: the fingerprint of a deleted file stays stored, prune when
+        # the table grows past what one query loads fast.
+        self._files.remember(fresh)
+        return seen, unread
 
     def _raw_book(self, content_hash: str, path: Path) -> RawBookData:
         metadata = self._disk.read(path)
