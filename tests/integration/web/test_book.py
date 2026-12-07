@@ -49,7 +49,7 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
         status=ReadingStatus.READ,
     )
     book.raw_books.create(
-        source=BookSource.FILE, key="aa", title="fox", path="/books/fox.epub"
+        source=BookSource.FILE, key="c0ffee", title="fox", path="/books/fox.epub"
     )
     book.credits.create(author=Author.objects.create(name="Roald Dahl"))
     book.cover.save("fox.jpg", ContentFile(b"a JPEG"))
@@ -76,7 +76,7 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
         raw_books=(
             RawBookDTO(
                 source="File",
-                key="aa",
+                key="c0ffee",
                 path="/books/fox.epub",
                 title="fox",
                 authors=(),
@@ -118,6 +118,8 @@ def test_the_book_page_shows_everything_the_book_holds(browser):
         "/books/fox.epub",
     ):
         assert shown in response.text
+    # The content hash of a file is not shown; the path identifies the file.
+    assert "c0ffee" not in response.text
     assert "<h1>Fantastic Mr Fox</h1>" in response.text
     assert "Roald Dahl" in response.text
     assert "#2" in response.text
