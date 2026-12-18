@@ -107,7 +107,8 @@ class LibraryService(LibraryServiceProtocol):
         known = self._books.keys(BookSource.GOODREADS)
         new = [book for key, book in exported.items() if key not in known]
         with self._transaction.atomic():
-            self._syncs.record(self._books.create(new), SyncType.GOODREADS)
+            created = self._books.create(new)
+            self._syncs.record(created, SyncType.GOODREADS)
         return SyncSummaryDTO(created=len(new), skipped=len(exported) - len(new))
 
     @override
@@ -183,7 +184,8 @@ class BookFilesService(BookFilesServiceProtocol):
         new = [self._raw_book(h, p) for h, p in unknown.items() if h not in left_out]
         self._update_stored(rekeys, moves)
         with self._transaction.atomic():
-            self._syncs.record(self._books.create(new), SyncType.FILE)
+            created = self._books.create(new)
+            self._syncs.record(created, SyncType.FILE)
         return SyncSummaryDTO(
             created=len(new),
             skipped=len(found) - len(unknown),

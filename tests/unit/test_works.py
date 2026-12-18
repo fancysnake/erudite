@@ -12,6 +12,7 @@ from erudite.pacts import (
     WorkDTO,
 )
 from tests.open_library import FOX_WORK as FOX
+from tests.transactions import inside_transaction
 
 BOOK = 7
 FILM = WorkDTO(
@@ -147,30 +148,23 @@ def test_a_pick_of_a_work_without_a_title_or_authors_fills_neither():
 
 
 def test_a_pick_makes_its_writes_in_one_transaction():
-    books, open_library, transaction = MagicMock(), MagicMock(), MagicMock()
-    decisions = MagicMock()
+    books, open_library = MagicMock(), MagicMock()
+    books.fields.return_value = {"title": "mr fox", "authors": ["Dahl"]}
     open_library.search.return_value = [FILM]
-    writes = MagicMock()
-    writes.attach_mock(transaction.atomic.return_value.__enter__, "begin")
-    writes.attach_mock(books.set_work, "set_work")
-    writes.attach_mock(books.fill, "fill")
-    writes.attach_mock(decisions.drop_fields, "drop_fields")
-    writes.attach_mock(transaction.atomic.return_value.__exit__, "end")
 
     WorkService(
         books=books,
-        syncs=MagicMock(),
-        decisions=decisions,
+        syncs=books.syncs,
+        decisions=books.decisions,
         open_library=open_library,
-        transaction=transaction,
+        transaction=books.transaction,
     ).pick(BOOK, FILM.work_id)
 
-    assert [name for name, _args, _kwargs in writes.mock_calls] == [
-        "begin",
+    assert inside_transaction(books) == [
         "set_work",
         "fill",
-        "drop_fields",
-        "end",
+        "decisions.drop_fields",
+        "syncs.record",
     ]
 
 
