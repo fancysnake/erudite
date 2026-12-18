@@ -124,7 +124,7 @@ def test_a_pick_gives_the_book_what_the_work_holds():
     books.fill.assert_called_once_with(
         BOOK, {"title": "Fantastic Mr Fox", "authors": ["Roald Dahl"]}
     )
-    books.syncs.record.assert_called_once_with(BOOK, SyncType.OPEN_LIBRARY)
+    books.syncs.record.assert_called_once_with([BOOK], SyncType.OPEN_LIBRARY)
 
 
 def test_a_pick_drops_what_a_waiting_decision_proposes_for_the_values_it_wrote():

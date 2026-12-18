@@ -152,7 +152,7 @@ class BookRepository(BookRepositoryProtocol):
         return set(RawBook.objects.filter(source=source).values_list("key", flat=True))
 
     @override
-    def create(self, books: list[RawBookData]) -> None:
+    def create(self, books: list[RawBookData]) -> list[int]:
         with transaction.atomic():
             created = Book.objects.bulk_create(
                 Book(**{k: v for k, v in book.items() if k in _BOOK_FIELDS})
@@ -168,10 +168,7 @@ class BookRepository(BookRepositoryProtocol):
                 RawBook(**raw | {"path": str(raw.get("path", ""))}, book=book)
                 for book, raw in zip(created, books, strict=True)
             )
-            Sync.objects.bulk_create(
-                Sync(book=book, sync_type=SyncType(raw["source"]))
-                for book, raw in zip(created, books, strict=True)
-            )
+        return [book.pk for book in created]
 
     @override
     def fields(self, book_id: int) -> BookFieldsData:
@@ -297,8 +294,10 @@ class SyncRepository(SyncRepositoryProtocol):
         return {SyncType(row["sync_type"]): row["books"] for row in rows.order_by()}
 
     @override
-    def record(self, book_id: int, sync: SyncType) -> None:
-        Sync.objects.create(book_id=book_id, sync_type=sync)
+    def record(self, book_ids: Collection[int], sync: SyncType) -> None:
+        Sync.objects.bulk_create(
+            Sync(book_id=book_id, sync_type=sync) for book_id in book_ids
+        )
 
 
 class DecisionRepository(DecisionRepositoryProtocol):

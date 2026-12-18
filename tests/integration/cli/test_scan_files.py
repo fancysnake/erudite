@@ -6,8 +6,8 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from erudite.links.db.django.models import Book, IgnoredExtension, RawBook
-from erudite.pacts import BookSource, ReadingStatus
+from erudite.links.db.django.models import Book, IgnoredExtension, RawBook, Sync
+from erudite.pacts import BookSource, ReadingStatus, SyncType
 from tests.book_files import write_epub, write_pdf
 
 pytestmark = pytest.mark.django_db
@@ -61,6 +61,10 @@ def test_every_file_becomes_a_book_once_and_no_file_changes(shelf):
         ("scan_0042", "", ReadingStatus.TO_READ, []),
     ]
     assert [raw.book.title for raw in RawBook.objects.all()] == ["Mort", "scan_0042"]
+    assert sorted(Sync.objects.values_list("book__title", "sync_type")) == [
+        ("Mort", SyncType.FILE),
+        ("scan_0042", SyncType.FILE),
+    ]
     assert _contents(shelf) == before
 
 

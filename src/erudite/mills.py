@@ -57,10 +57,12 @@ class LibraryService(LibraryServiceProtocol):
         books: BookRepositoryProtocol,
         syncs: SyncRepositoryProtocol,
         goodreads: GoodreadsExportProtocol,
+        transaction: TransactionProtocol,
     ) -> None:
         self._books = books
         self._syncs = syncs
         self._goodreads = goodreads
+        self._transaction = transaction
 
     @override
     def books(self, asked: BookListQuery) -> BookListDTO:
@@ -104,7 +106,8 @@ class LibraryService(LibraryServiceProtocol):
         exported = {book["key"]: book for book in self._goodreads.read(path)}
         known = self._books.keys(BookSource.GOODREADS)
         new = [book for key, book in exported.items() if key not in known]
-        self._books.create(new)
+        with self._transaction.atomic():
+            self._syncs.record(self._books.create(new), SyncType.GOODREADS)
         return SyncSummaryDTO(created=len(new), skipped=len(exported) - len(new))
 
     @override
@@ -151,11 +154,15 @@ class BookFilesService(BookFilesServiceProtocol):
         self,
         *,
         books: BookRepositoryProtocol,
+        syncs: SyncRepositoryProtocol,
         files: BookFileRepositoryProtocol,
         ignored: IgnoredExtensionsProtocol,
         disk: DiskBookFilesProtocol,
+        transaction: TransactionProtocol,
     ) -> None:
         self._books = books
+        self._syncs = syncs
+        self._transaction = transaction
         self._files = files
         self._ignored = ignored
         self._disk = disk
@@ -175,7 +182,8 @@ class BookFilesService(BookFilesServiceProtocol):
         left_out = {h for h, p in unknown.items() if _is_ignored(p, ignored)}
         new = [self._raw_book(h, p) for h, p in unknown.items() if h not in left_out]
         self._update_stored(rekeys, moves)
-        self._books.create(new)
+        with self._transaction.atomic():
+            self._syncs.record(self._books.create(new), SyncType.FILE)
         return SyncSummaryDTO(
             created=len(new),
             skipped=len(found) - len(unknown),
@@ -337,7 +345,7 @@ class WorkService(WorkServiceProtocol):
             self._books.fill(book_id, values)
             # Accepting an older proposal for these values would undo the pick.
             self._decisions.drop_fields(book_id, set(values))
-            self._syncs.record(book_id, SyncType.OPEN_LIBRARY)
+            self._syncs.record([book_id], SyncType.OPEN_LIBRARY)
 
 
 class VendorService(VendorServiceProtocol):
