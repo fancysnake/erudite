@@ -441,25 +441,30 @@ def test_a_book_the_library_lacks_cannot_be_given():
         BookRepository().get(404)
 
 
-def test_a_new_book_gets_an_entry_in_the_sync_log_for_its_source():
-    BookRepository().create([MORT_BOOK, DUNE_FILE])
+def test_creating_books_gives_their_ids_and_writes_no_sync_log_entry():
+    created = BookRepository().create([MORT_BOOK, DUNE_FILE])
 
-    assert set(Sync.objects.values_list("book__title", "sync_type")) == {
-        ("Mort", "goodreads"),
-        ("dune", "file"),
-    }
-    assert str(Sync.objects.get(sync_type="file")) == "File scan: dune"
+    assert created == [
+        Book.objects.get(title="Mort").pk,
+        Book.objects.get(title="dune").pk,
+    ]
+    assert not Sync.objects.exists()
 
 
-def test_a_recorded_sync_is_an_entry_with_the_time_of_now():
-    book = Book.objects.create(title="Mort")
+def test_a_recorded_sync_is_an_entry_for_each_book_with_the_time_of_now():
+    mort, dune = Book.objects.create(title="Mort"), Book.objects.create(title="dune")
     before = dt.datetime.now(dt.UTC)
 
-    SyncRepository().record(book.pk, SyncType.OPEN_LIBRARY)
+    SyncRepository().record([mort.pk, dune.pk], SyncType.FILE)
 
-    sync = Sync.objects.get()
-    assert (sync.book, sync.sync_type) == (book, "open_library")
-    assert before <= sync.time <= dt.datetime.now(dt.UTC)
+    assert [(sync.book, sync.sync_type) for sync in Sync.objects.order_by("pk")] == [
+        (mort, "file"),
+        (dune, "file"),
+    ]
+    assert str(Sync.objects.get(book=dune)) == "File scan: dune"
+    assert all(
+        before <= sync.time <= dt.datetime.now(dt.UTC) for sync in Sync.objects.all()
+    )
 
 
 @pytest.mark.parametrize(
@@ -552,8 +557,10 @@ def test_dropping_fields_of_a_book_without_a_decision_changes_nothing():
 @pytest.fixture(name="duplicates")
 def duplicates_fixture():
     """Return Mort from Goodreads and Mort from a file, each a book of its own."""
-    BookRepository().create([MORT_BOOK, MORT_FILE])
-    return Book.objects.get(isbn13="9780552131063"), Book.objects.get(isbn13="")
+    book, file = BookRepository().create([MORT_BOOK, MORT_FILE])
+    SyncRepository().record([book], SyncType.GOODREADS)
+    SyncRepository().record([file], SyncType.FILE)
+    return Book.objects.get(pk=book), Book.objects.get(pk=file)
 
 
 @pytest.mark.usefixtures("media")

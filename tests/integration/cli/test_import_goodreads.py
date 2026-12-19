@@ -4,8 +4,8 @@ import pytest
 from django.core.management import call_command, load_command_class
 from django.core.management.base import CommandError
 
-from erudite.links.db.django.models import Book, RawBook
-from erudite.pacts import BookSource, ReadingStatus
+from erudite.links.db.django.models import Book, RawBook, Sync
+from erudite.pacts import BookSource, ReadingStatus, SyncType
 from tests.goodreads import DUNE, MORT
 
 pytestmark = pytest.mark.django_db
@@ -28,6 +28,10 @@ def test_every_book_of_the_export_appears_once(goodreads_export):
     assert list(RawBook.objects.values_list("source", "key", "book__title")) == [
         (BookSource.GOODREADS, "44767458", "Dune"),
         (BookSource.GOODREADS, "386372", "Mort"),
+    ]
+    assert sorted(Sync.objects.values_list("book__title", "sync_type")) == [
+        ("Dune", SyncType.GOODREADS),
+        ("Mort", SyncType.GOODREADS),
     ]
 
 
