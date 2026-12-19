@@ -15,6 +15,7 @@ _SYNC_LABELS = {
     SyncType.GOODREADS: _("Goodreads"),
     SyncType.FILE: _("Files"),
     SyncType.OPEN_LIBRARY: _("Open Library"),
+    SyncType.CLASSIFICATION: _("Classification"),
 }
 
 
