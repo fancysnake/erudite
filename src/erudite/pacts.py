@@ -372,10 +372,10 @@ class BookRepositoryProtocol(Protocol):
     def get(self, book_id: int) -> BookDTO:
         """Return the book; `NotFoundError` if the library has no such book."""
 
-    def create(self, books: list[RawBookData]) -> None:
+    def create(self, books: list[RawBookData]) -> list[int]:
         """Add each of `books` as a raw book with a book of its own, or add none.
 
-        The sync log gets one entry for each book made.
+        Return the ids of the books made, in the order of `books`.
         """
 
     def fields(self, book_id: int) -> BookFieldsData:
@@ -424,8 +424,8 @@ class SyncRepositoryProtocol(Protocol):
     def counts(self) -> dict[SyncType, int]:
         """Count, for each sync with an entry, the books it reached."""
 
-    def record(self, book_id: int, sync: SyncType) -> None:
-        """Add to the sync log that `sync` gave values to the book now."""
+    def record(self, book_ids: Collection[int], sync: SyncType) -> None:
+        """Add to the sync log that `sync` gave values to each book now."""
 
 
 class DecisionRepositoryProtocol(Protocol):

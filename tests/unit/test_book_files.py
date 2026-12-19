@@ -4,7 +4,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from erudite.mills import BookFilesService
-from erudite.pacts import BookSource, FileDTO, SyncSummaryDTO
+from erudite.pacts import BookSource, FileDTO, SyncSummaryDTO, SyncType
+from tests.transactions import inside_transaction
 
 SHELF = Path("/books")
 MORT_FILE = SHELF / "mort.epub"
@@ -54,7 +55,12 @@ def _scanner(
     )
     disk.exists.side_effect = lambda path: path in {*on_disk, *elsewhere}
     service = BookFilesService(
-        books=books, files=files, ignored=ignored_extensions, disk=disk
+        books=books,
+        syncs=books.syncs,
+        files=files,
+        ignored=ignored_extensions,
+        disk=disk,
+        transaction=books.transaction,
     )
     return service, books, files, disk
 
@@ -70,6 +76,16 @@ def test_a_first_scan_adds_every_file_as_a_raw_book_with_its_metadata():
     files.remember.assert_called_once_with({_file(MORT_FILE): "aa"})
     files.move_file.assert_not_called()
     files.rekey_file.assert_not_called()
+
+
+def test_a_scan_logs_a_sync_for_each_new_book_in_the_transaction_that_adds_it():
+    service, books, _files, _disk = _scanner(on_disk={MORT_FILE: "aa"})
+    books.create.return_value = [7]
+
+    service.scan(SHELF)
+
+    assert inside_transaction(books) == ["create", "syncs.record"]
+    books.syncs.record.assert_called_once_with([7], SyncType.FILE)
 
 
 @pytest.mark.parametrize("path", (DUNE_FILE, SHELF / "Cover.PDF"))

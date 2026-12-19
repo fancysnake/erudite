@@ -168,7 +168,7 @@ def test_what_the_model_reads_waits_as_a_decision_with_the_isbn_of_the_text():
     decisions.create.assert_called_once_with(
         BOOK, {"title": "Dune", "authors": ["Frank Herbert"], "isbn13": "9780441172719"}
     )
-    books.syncs.record.assert_called_once_with(BOOK, SyncType.CLASSIFICATION)
+    books.syncs.record.assert_called_once_with([BOOK], SyncType.CLASSIFICATION)
     books.fill.assert_not_called()
     books.fill_empty.assert_not_called()
 
@@ -205,7 +205,7 @@ def test_a_book_whose_files_give_no_text_gets_no_proposal_and_a_log_entry():
     assert outcome == ClassifyOutcome.NO_TEXT
     books.model.details.assert_not_called()
     decisions.create.assert_not_called()
-    books.syncs.record.assert_called_once_with(BOOK, SyncType.CLASSIFICATION)
+    books.syncs.record.assert_called_once_with([BOOK], SyncType.CLASSIFICATION)
 
 
 def test_a_book_without_a_file_is_not_classified():
@@ -242,7 +242,7 @@ def test_a_classification_that_reads_what_the_book_holds_brings_nothing_new():
 
     assert outcome == ClassifyOutcome.NOTHING_NEW
     decisions.create.assert_not_called()
-    books.syncs.record.assert_called_once_with(BOOK, SyncType.CLASSIFICATION)
+    books.syncs.record.assert_called_once_with([BOOK], SyncType.CLASSIFICATION)
 
 
 def test_a_classification_gives_way_to_a_decision_that_came_after_its_check():

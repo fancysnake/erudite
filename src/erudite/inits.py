@@ -46,15 +46,18 @@ class Services(ServicesProtocol):
             raw_books=RawBookRepository(),
             syncs=SyncRepository(),
             goodreads=GoodreadsCsvExport(),
+            transaction=transaction,
         )
 
     @cached_property
     def book_files(self) -> BookFilesService:
         return BookFilesService(
             books=BookRepository(),
+            syncs=SyncRepository(),
             files=BookFileRepository(),
             ignored=IgnoredExtensions(),
             disk=DiskBookFiles(),
+            transaction=transaction,
         )
 
     @cached_property
