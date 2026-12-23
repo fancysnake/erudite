@@ -14,6 +14,8 @@ env = environ.Env(
     DEBUG=(bool, False),
     LANGUAGE_CODE=(str, "en"),
     MEDIA_ROOT=(str, "media"),
+    OLLAMA_HOST=(str, "localhost:11434"),
+    OLLAMA_MODEL=(str, "gemma3:4b"),
     SECRET_KEY=str,
     STATIC_ROOT=(str, "staticfiles"),
     TIME_ZONE=(str, "Europe/Warsaw"),
@@ -117,6 +119,10 @@ STATICFILES_DIRS = [BASE_DIR / "static", ("vendor", VENDOR_STATIC_DIR)]
 # Cover images of books.
 MEDIA_URL = "/media/"
 MEDIA_ROOT = env("MEDIA_ROOT")
+
+# The local model that reads the pages of book files, and where Ollama runs it.
+OLLAMA_HOST: str = env("OLLAMA_HOST")
+OLLAMA_MODEL: str = env("OLLAMA_MODEL")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

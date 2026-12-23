@@ -25,11 +25,12 @@ def _asked(**changed):
 
 def _service(*, exported=(), known=()):
     books = MagicMock()
-    books.keys.return_value = set(known)
+    books.raw_books.keys.return_value = set(known)
     goodreads = MagicMock()
     goodreads.read.return_value = list(exported)
     service = LibraryService(
         books=books,
+        raw_books=books.raw_books,
         syncs=books.syncs,
         goodreads=goodreads,
         transaction=books.transaction,
@@ -92,13 +93,18 @@ def test_the_sync_progress_counts_the_books_each_sync_reached():
     books.count.return_value = 5
     syncs.counts.return_value = {SyncType.OPEN_LIBRARY: 2}
     service = LibraryService(
-        books=books, syncs=syncs, goodreads=MagicMock(), transaction=MagicMock()
+        books=books,
+        raw_books=books.raw_books,
+        syncs=syncs,
+        goodreads=MagicMock(),
+        transaction=MagicMock(),
     )
 
     assert service.sync_progress() == (
         SyncProgressDTO(sync=SyncType.GOODREADS, done=0, total=5),
         SyncProgressDTO(sync=SyncType.FILE, done=0, total=5),
         SyncProgressDTO(sync=SyncType.OPEN_LIBRARY, done=2, total=5),
+        SyncProgressDTO(sync=SyncType.CLASSIFICATION, done=0, total=5),
     )
 
 
@@ -116,7 +122,7 @@ def test_a_first_import_adds_every_book():
 
     assert summary == SyncSummaryDTO(created=2, skipped=0)
     goodreads.read.assert_called_once_with(EXPORT)
-    books.keys.assert_called_once_with(BookSource.GOODREADS)
+    books.raw_books.keys.assert_called_once_with(BookSource.GOODREADS)
     books.create.assert_called_once_with([MORT, DUNE])
 
 
