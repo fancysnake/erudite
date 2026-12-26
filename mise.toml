@@ -10,7 +10,7 @@ enter = "poetry install"
 hk = { version = "2.11.1", workflow = "release.yml" }
 pipx = "1.18.13"
 "pipx:poetry" = "2.5.1"
-pkl = "0.33.0"
+pkl = "0.33.2"
 python = "3.14.10"
 
 [env]
