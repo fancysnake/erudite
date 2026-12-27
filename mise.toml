@@ -11,7 +11,7 @@ hk = { version = "2.11.1", workflow = "release.yml" }
 pipx = "1.18.13"
 "pipx:poetry" = "2.5.1"
 pkl = "0.33.0"
-python = "3.14.10"
+python = "3.14.11"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
