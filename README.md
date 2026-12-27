@@ -82,11 +82,11 @@ files:
 curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-On Linux the installer starts Ollama as a service at `localhost:11434`. Check
+On Linux the installer starts Ollama as a service at `127.0.0.1:11434`. Check
 that it answers:
 
 ```sh
-curl http://localhost:11434/api/version
+curl http://127.0.0.1:11434/api/version
 ```
 
 Ollama uses a graphics card if the machine has one and the processor if not;
@@ -99,7 +99,7 @@ ollama pull gemma3:4b
 ```
 
 To use another model, or an Ollama on another port, set `OLLAMA_MODEL` and
-`OLLAMA_HOST` (default `localhost:11434`) in the environment of the app. The
+`OLLAMA_HOST` (default `127.0.0.1:11434`) in the environment of the app. The
 page text goes to that address, so keep it on this machine.
 
 ## Classify a book from its file

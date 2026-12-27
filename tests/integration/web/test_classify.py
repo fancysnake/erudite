@@ -199,7 +199,7 @@ def test_a_run_says_when_the_model_gives_no_answer_and_offers_another(
     assert response.context["rows"] == []
     assert not response.context["note"]
     assert response.context["failure"] == (
-        "The model gemma3:4b at localhost:11434 gave no answer:"
+        "The model gemma3:4b at 127.0.0.1:11434 gave no answer:"
         " <urlopen error Connection refused>"
     )
     assert not Decision.objects.exists()
