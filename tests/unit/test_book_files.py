@@ -86,6 +86,23 @@ def test_a_scan_logs_a_sync_for_each_new_book_in_the_transaction_that_adds_it():
     books.syncs.record.assert_called_once_with([7], SyncType.FILE)
 
 
+def test_a_scan_saves_moved_and_changed_files_in_the_transaction_that_adds_books():
+    old = SHELF / "unsorted" / "mort.epub"
+    service, books, files, _ = _scanner(
+        on_disk={MORT_FILE: "aa", DUNE_FILE: "cc"}, known={"aa": old, "bb": DUNE_FILE}
+    )
+    books.attach_mock(files, "files")
+
+    service.scan(SHELF)
+
+    assert inside_transaction(books) == [
+        "files.rekey_file",
+        "files.move_file",
+        "create",
+        "syncs.record",
+    ]
+
+
 @pytest.mark.parametrize("path", (DUNE_FILE, SHELF / "Cover.PDF"))
 def test_a_new_file_with_an_ignored_extension_is_left_out_and_not_read(path):
     service, books, files, disk = _scanner(
