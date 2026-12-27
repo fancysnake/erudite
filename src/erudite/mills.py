@@ -190,8 +190,8 @@ class BookFilesService(BookFilesServiceProtocol):
         unknown = {h: p for h, p in found.items() if h not in known and h not in rekeys}
         left_out = {h for h, p in unknown.items() if _is_ignored(p, ignored)}
         new = [self._raw_book(h, p) for h, p in unknown.items() if h not in left_out]
-        self._update_stored(rekeys, moves)
         with self._transaction.atomic():
+            self._update_stored(rekeys, moves)
             created = self._books.create(new)
             self._syncs.record(created, SyncType.FILE)
         return SyncSummaryDTO(
