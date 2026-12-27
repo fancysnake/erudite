@@ -121,10 +121,11 @@ without a decision waits, and the page shows it again. The admin only lists it.
 
 On the home page, select books and choose "Find the selected books on Open
 Library"; the page of a book has the same link for one book. The page searches
-Open Library with the title and authors of the book, and you can change the
-search text. Pick a work: the book gets its title, authors, description and
-cover. Nothing is saved before you pick, and an ISBN is never written. The
-selected books come one after another, each with a skip.
+Open Library first with the ISBN of the book, when it has one, and then with
+the title and authors; you can change the search text. Pick a work: the book
+gets its title, authors, description and cover. Nothing is saved before you
+pick, and an ISBN is never written. The selected books come one after another,
+each with a skip.
 
 ## Merge duplicate books
 

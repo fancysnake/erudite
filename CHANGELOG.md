@@ -19,20 +19,24 @@ and this project adheres to [Semantic Versioning].
   library export; a second import leaves books already in the library unchanged.
 - `mise run dj scan_files <directory>` adds every file under a directory as a
   book, with the metadata an EPUB or PDF carries. A second scan reads only the
-  new and the changed files and adds nothing. No file is written to.
+  new and the changed files and adds nothing; a file that was renamed or moved
+  keeps its book. No file is written to.
 - The scan leaves out a file whose extension is on the list of ignored file
   extensions, and its summary counts those files.
 - The import and the scan keep what they found as a read-only raw book next to
   the book. A book deleted from the library is not added again.
 - "Find on Open Library" on the page of a book, and for the books selected on
   the home page, searches Open Library with text the user can change. One pick
-  gives the book the title, authors, description and cover of the work. Nothing
-  is saved before a pick, and an ISBN is never written.
+  gives the book the title, authors, description and cover of the work, and
+  links the book to the Open Library work. Nothing is saved before a pick, and
+  an ISBN is never written. Selected books come one after another, each with a
+  skip.
 - "Classify from the file" on the page of a book, and for the books selected on
   the home page, lets a local model in Ollama read the first and the last pages
   of the book's file. It proposes a title and authors; an ISBN comes from the
   page text. The user accepts all fields, some or none. `OLLAMA_MODEL` and
-  `OLLAMA_HOST` choose the model and where it runs.
+  `OLLAMA_HOST` choose the model and where it runs. Selected books come one
+  after another, each with a skip.
 - `mise run dj propose <book id> --title … --authors …` proposes details for a
   book by hand. The proposal fills the fields the book lacks; if the book holds
   one of the proposed fields, the proposal waits on the "Classify from the
@@ -44,9 +48,9 @@ and this project adheres to [Semantic Versioning].
 - A sync log records each Goodreads import, file scan, Open Library pick and
   classification of a book. The home page filters the books by the steps they
   have or lack, and counts the books each step has reached.
-- The admin lists books, authors, raw books, decisions and the sync log. It
-  changes the reading status of a book, and a filter finds the books that have
-  no author.
+- The admin lists books, authors, raw books, decisions, the sync log and the
+  ignored file extensions, which you can add and remove there. It changes the
+  reading status of a book, and a filter finds the books that have no author.
 
 ### Changed
 
