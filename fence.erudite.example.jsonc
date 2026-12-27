@@ -9,6 +9,11 @@
     // pass it with -p, as in the README.
     "allowLocalBinding": true,
 
+    // Ollama, which runs the local model on this machine. On Linux the
+    // sandbox has its own localhost: only the ports listed here reach the
+    // host's 127.0.0.1.
+    "allowLocalOutboundPorts": [11434],
+
     // The Open Library picker and its cover images, which redirect to
     // archive.org. Every other host is blocked.
     "allowedDomains": [

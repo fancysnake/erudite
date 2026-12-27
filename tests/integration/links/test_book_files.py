@@ -13,7 +13,9 @@ from tests.book_files import (
     package_xml,
     write_deflated_epub,
     write_epub,
+    write_epub_pages,
     write_pdf,
+    write_text_pdf,
 )
 
 NOTHING = {"title": "", "authors": [], "isbn10": "", "isbn13": ""}
@@ -288,3 +290,59 @@ def test_exists_is_true_for_a_file_only(tmp_path):
     assert DiskBookFiles().exists(path)
     assert not DiskBookFiles().exists(tmp_path)
     assert not DiskBookFiles().exists(tmp_path / "missing.epub")
+
+
+def test_the_pages_of_an_epub_are_its_text_in_reading_order(tmp_path):
+    path = write_epub_pages(
+        tmp_path / "dune.epub",
+        [
+            "<h1>DUNE</h1>\n<p>Frank&nbsp;Herbert</p>",
+            "<style>p { color: red }</style><script>let a;</script><p>ISBN 1</p>",
+            "   ",
+        ],
+    )
+
+    assert DiskBookFiles().pages(path) == "DUNE Frank Herbert\n\nISBN 1"
+
+
+def test_the_pages_of_an_epub_are_found_beside_a_package_at_the_top(tmp_path):
+    path = write_epub_pages(tmp_path / "dune.EPUB", ["<p>Dune</p>"], package="b.opf")
+
+    assert DiskBookFiles().pages(path) == "Dune"
+
+
+def test_the_pages_are_the_first_five_and_the_last_two_each_cut_short(tmp_path):
+    bodies = [f"page {number} " + "x" * 3000 for number in range(9)]
+    epub = write_epub_pages(tmp_path / "long.epub", bodies)
+    pdf = write_text_pdf(tmp_path / "long.pdf", [f"page {n}" for n in range(9)])
+
+    pages = DiskBookFiles().pages(epub).split("\n\n")
+
+    assert [page[:6] for page in pages] == [
+        f"page {number}" for number in (0, 1, 2, 3, 4, 7, 8)
+    ]
+    assert {len(page) for page in pages} == {2000}
+    assert DiskBookFiles().pages(pdf) == "\n\n".join(
+        f"page {number}" for number in (0, 1, 2, 3, 4, 7, 8)
+    )
+
+
+def test_the_pages_of_a_pdf_are_the_text_it_holds(tmp_path):
+    path = write_text_pdf(tmp_path / "dune.pdf", ["DUNE", "Frank  Herbert"])
+
+    assert DiskBookFiles().pages(path) == "DUNE\n\nFrank Herbert"
+
+
+def test_a_file_that_gives_no_text_has_no_pages(tmp_path):
+    images = write_pdf(tmp_path / "images.pdf")
+    no_package = write_epub(tmp_path / "bare.epub", package=None)
+    torn = write_epub_pages(tmp_path / "torn.epub", ["<p>Dune</p>"], missing=[0])
+    damaged = damage_epub(write_deflated_epub(tmp_path / "damaged.epub"))
+    not_a_pdf = tmp_path / "broken.pdf"
+    not_a_pdf.write_bytes(b"not a PDF")
+    text = tmp_path / "notes.txt"
+    text.write_text("Dune")
+
+    for path in (images, no_package, torn, damaged, not_a_pdf, text):
+        assert not DiskBookFiles().pages(path), path
+    assert not DiskBookFiles().pages(tmp_path / "gone.pdf")

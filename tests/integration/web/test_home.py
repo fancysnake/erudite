@@ -43,6 +43,10 @@ def test_home_lists_the_books_with_a_link_and_a_box_to_select_each(browser):
         (SyncProgressDTO(sync=SyncType.GOODREADS, done=0, total=1), "Goodreads"),
         (SyncProgressDTO(sync=SyncType.FILE, done=0, total=1), "Files"),
         (SyncProgressDTO(sync=SyncType.OPEN_LIBRARY, done=0, total=1), "Open Library"),
+        (
+            SyncProgressDTO(sync=SyncType.CLASSIFICATION, done=0, total=1),
+            "Classification",
+        ),
     ]
     assert response.context["books"] == BookListDTO(
         query="",
@@ -75,6 +79,7 @@ def test_home_lists_the_books_with_a_link_and_a_box_to_select_each(browser):
     assert f'<input type="checkbox" name="book" value="{mort.pk}">' in response.text
     assert "Select “Mort”" in response.text
     assert 'action="/books/open-library/"' in response.text
+    assert '<button type="submit" formaction="/books/classify/">' in response.text
     assert "No books yet." not in response.text
     assert "Page 1 of 1" not in response.text
 
@@ -205,7 +210,7 @@ def test_home_shows_how_far_each_sync_is_and_a_box_to_select_every_book(browser)
     assert response.status_code == HTTPStatus.OK
     assert [
         (progress.done, progress.total) for progress, _ in response.context["syncs"]
-    ] == [(0, 2), (0, 2), (1, 2)]
+    ] == [(0, 2), (0, 2), (1, 2), (0, 2)]
     assert 'Open Library <span class="filters__count">1</span>' in response.text
     assert 'id="select-all"' in response.text
     assert "erudite/select-all.js" in response.text

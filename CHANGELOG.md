@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning].
 
 ### Added
 
+- "Classify from the file" on the page of a book, and for the books selected on
+  the home page, lets a local model in Ollama read the first and the last pages
+  of the book's file. It proposes a title and authors; an ISBN comes from the
+  page text. The proposal waits as a decision on a page of the app, where the
+  user accepts all fields, some or none. Selected books come one after another,
+  each with a skip. The sync log records each classification, and the home page
+  filters by it. `OLLAMA_MODEL` and `OLLAMA_HOST` choose the model and where it
+  runs.
 - "Merge the selected books" on the home page opens a page that shows the
   selected books, each with a "Keep this book" button. The kept book keeps all
   its own values; the files and the Goodreads entries of the other books move to
@@ -41,8 +49,9 @@ and this project adheres to [Semantic Versioning].
 - Books show in the admin, where the reading status can be changed and a filter
   finds the books that have no author.
 - A proposal of details for a book fills the fields the book lacks. If the book
-  holds one of the proposed fields, nothing is filled and the proposal waits in
-  the admin as a decision, where the user accepts all fields, some or none.
+  holds one of the proposed fields, nothing is filled and the proposal waits as
+  a decision on the "Classify from the file" page, where the user accepts all
+  fields, some or none. The admin only lists decisions.
 - `mise run dj propose <book id> --title … --authors …` makes such a proposal by
   hand.
 

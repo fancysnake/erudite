@@ -3,9 +3,11 @@ import csv
 import pytest
 
 from erudite import inits
+from erudite.links.local_model import ollama
 from erudite.links.web import https
 from erudite.links.web.open_library import OpenLibraryHttp
 from tests.goodreads import GOODREADS_COLUMNS
+from tests.local_model import FakeOllama
 from tests.open_library import FakeOpenLibrary
 
 
@@ -36,4 +38,12 @@ def open_library_fixture(monkeypatch):
     fake = FakeOpenLibrary()
     monkeypatch.setattr(https, "urlopen", fake)
     monkeypatch.setattr(inits, "OPEN_LIBRARY", OpenLibraryHttp(interval=0))
+    return fake
+
+
+@pytest.fixture(name="local_model")
+def local_model_fixture(monkeypatch):
+    """Answer for the model that Ollama runs."""
+    fake = FakeOllama()
+    monkeypatch.setattr(ollama, "urlopen", fake)
     return fake

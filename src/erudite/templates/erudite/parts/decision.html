@@ -1,0 +1,44 @@
+{% load i18n %}
+{% if failure %}
+  <p class="message message--error">{{ failure }}</p>
+  <button type="button"
+          hx-post="{% url 'classify_read' decision.book_id %}"
+          hx-target="#decision"
+          hx-disabled-elt="this">{% translate "Read the file again" %}</button>
+{% elif decision.changes %}
+  <form method="post">
+    {% csrf_token %}
+    <table class="books">
+      <thead>
+        <tr>
+          <th scope="col">{% translate "Accept" %}</th>
+          <th scope="col">{% translate "Field" %}</th>
+          <th scope="col">{% translate "The book holds" %}</th>
+          <th scope="col">{% translate "Proposed" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>
+              <input type="checkbox"
+                     id="accept-{{ row.name }}"
+                     name="accept"
+                     value="{{ row.name }}"
+                     checked>
+            </td>
+            <th scope="row">
+              <label for="accept-{{ row.name }}">{{ row.label }}</label>
+            </th>
+            <td>{{ row.held }}</td>
+            <td>{{ row.proposed }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>{% translate "A field without a tick keeps what the book holds, and its proposal is dropped." %}</p>
+    <button class="button--primary" type="submit">{% translate "Accept the ticked fields" %}</button>
+  </form>
+{% else %}
+  <p class="message">{{ note }}</p>
+{% endif %}
