@@ -1,6 +1,6 @@
 [project]
 name = "erudite"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local book manager: one library from Goodreads, e-book files and the shelf, ordered by goal, series and topic. Django, SQLite, zero Node."
 authors = [{ name = "Radosław Ganczarek", email = "radoslaw@ganczarek.in" }]
 license = { text = "MIT" }

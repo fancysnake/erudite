@@ -117,6 +117,30 @@ books come one after another.
 A file of page images holds no text, and the page says so. A proposal you leave
 without a decision waits, and the page shows it again. The admin only lists it.
 
+## Find a book on Open Library
+
+On the home page, select books and choose "Find the selected books on Open
+Library"; the page of a book has the same link for one book. The page searches
+Open Library with the title and authors of the book, and you can change the
+search text. Pick a work: the book gets its title, authors, description and
+cover. Nothing is saved before you pick, and an ISBN is never written. The
+selected books come one after another, each with a skip.
+
+## Merge duplicate books
+
+On the home page, select the books that are one book and choose "Merge the
+selected books". The page shows them side by side; choose "Keep this book" on
+one. That book keeps its own values and gets the files and the Goodreads
+entries of the others. The other books are removed, and a later import or scan
+does not add them again. A merge cannot be undone.
+
+## See what each book has been through
+
+A sync log records each Goodreads import, file scan, Open Library pick and
+classification of a book. On the home page, the "With" and "Without" filters
+show the books that have or lack a step, and each step shows how many books
+reached it.
+
 ## Work on it
 
 ```sh
