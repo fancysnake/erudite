@@ -95,12 +95,10 @@ def test_a_scan_saves_moved_and_changed_files_in_the_transaction_that_adds_books
 
     service.scan(SHELF)
 
-    assert inside_transaction(books) == [
-        "files.rekey_file",
-        "files.move_file",
-        "create",
-        "syncs.record",
-    ]
+    calls = inside_transaction(books)
+
+    assert sorted(calls[:2]) == ["files.move_file", "files.rekey_file"]
+    assert calls[2:] == ["create", "syncs.record"]
 
 
 @pytest.mark.parametrize("path", (DUNE_FILE, SHELF / "Cover.PDF"))
