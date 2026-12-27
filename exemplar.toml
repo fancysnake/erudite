@@ -1,0 +1,7 @@
+ci = "github"
+docs = "none"
+framework = "django"
+lang = "python"
+lint = "ruff"
+owner = "radoslaw-ganczarek"
+renovate = ["poetry", "mise-python", "hk"]
