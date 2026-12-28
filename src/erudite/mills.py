@@ -18,6 +18,7 @@ from erudite.pacts import (
     ClassifyOutcome,
     DecisionDTO,
     DownloadError,
+    GoalServiceProtocol,
     LibraryServiceProtocol,
     NotFoundError,
     OpenLibraryError,
@@ -44,10 +45,14 @@ if TYPE_CHECKING:
         DecisionRepositoryProtocol,
         DiskBookFilesProtocol,
         FileDTO,
+        GoalDTO,
+        GoalRepositoryProtocol,
+        GoalSummaryDTO,
         GoodreadsExportProtocol,
         IgnoredExtensionsProtocol,
         LocalModelProtocol,
         OpenLibraryProtocol,
+        PaidModelProtocol,
         RawBookRepositoryProtocol,
         SyncRepositoryProtocol,
         TransactionProtocol,
@@ -461,6 +466,89 @@ class WorkService(WorkServiceProtocol):
             # Accepting an older proposal for these values would undo the pick.
             self._decisions.drop_fields(book_id, set(values))
             self._syncs.record([book_id], SyncType.OPEN_LIBRARY)
+
+
+def _placed(path: list[int], proposed: list[int]) -> list[int]:
+    """Return `path` with each new book of `proposed` in its place.
+
+    A new book goes right after the book that `proposed` has before it. The
+    books of `path` keep their order.
+    """
+    placed = list(path)
+    before: int | None = None
+    for book_id in proposed:
+        if book_id not in placed:
+            index = 0 if before is None else placed.index(before) + 1
+            placed.insert(index, book_id)
+        before = book_id
+    return placed
+
+
+def _path(goal: GoalDTO) -> list[int]:
+    return [step.book.book_id for step in goal.steps]
+
+
+class GoalService(GoalServiceProtocol):
+    def __init__(
+        self,
+        *,
+        goals: GoalRepositoryProtocol,
+        books: BookRepositoryProtocol,
+        model: PaidModelProtocol,
+    ) -> None:
+        self._goals = goals
+        self._books = books
+        self._model = model
+
+    @override
+    def goals(self) -> tuple[GoalSummaryDTO, ...]:
+        return tuple(self._goals.summaries())
+
+    @override
+    def goal(self, goal_id: int) -> GoalDTO:
+        return self._goals.get(goal_id)
+
+    @override
+    def create(self, text: str) -> int:
+        return self._goals.create(text.strip())
+
+    @override
+    def build(self, goal_id: int) -> int:
+        goal = self._goals.get(goal_id)
+        # An empty library has nothing to send, and the model is paid by the call.
+        if not (library := self._books.catalog()):
+            return 0
+        path = _path(goal)
+        # The model can invent a number; a book the user took off stays off.
+        offered = {book.book_id for book in library} - self._goals.dropped(goal_id)
+        reasons: dict[int, str] = {}
+        for step in self._model.path(goal.text, library):
+            if step["book_id"] in offered:
+                # Of a book named twice, the first place counts.
+                reasons.setdefault(step["book_id"], step["reason"].strip())
+        new = {book: reason for book, reason in reasons.items() if book not in path}
+        self._goals.arrange(goal_id, _placed(path, list(reasons)), reasons=new)
+        return len(new)
+
+    @override
+    def add(self, goal_id: int, book_id: int) -> None:
+        path = _path(self._goals.get(goal_id))
+        if book_id not in path:
+            self._goals.arrange(goal_id, [*path, book_id], reasons={})
+
+    @override
+    def remove(self, goal_id: int, book_id: int) -> None:
+        self._goals.drop(goal_id, book_id)
+
+    @override
+    def move(self, goal_id: int, book_id: int, *, position: int) -> None:
+        path = _path(self._goals.get(goal_id))
+        if book_id not in path:
+            msg = f"Book {book_id} is not on the path of goal {goal_id}."
+            raise NotFoundError(msg)
+        path.remove(book_id)
+        path.insert(position, book_id)
+        self._goals.arrange(goal_id, path, reasons={})
 
 
 class VendorService(VendorServiceProtocol):

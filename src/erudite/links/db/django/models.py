@@ -169,6 +169,48 @@ class Decision(models.Model):
         return str(self.book)
 
 
+class Goal(models.Model):
+    """What the user wants to reach by reading, in their own sentence."""
+
+    text = models.TextField(_("goal"))
+
+    class Meta:
+        ordering: ClassVar = ["pk"]
+        verbose_name = _("goal")
+        verbose_name_plural = _("goals")
+
+    def __str__(self) -> str:
+        return str(self.text)
+
+
+class Step(models.Model):
+    """A book on the path of a goal, or one the user took off it."""
+
+    goal = models.ForeignKey(
+        Goal, on_delete=models.CASCADE, related_name="steps", verbose_name=_("goal")
+    )
+    book = models.ForeignKey(
+        Book, on_delete=models.CASCADE, related_name="steps", verbose_name=_("book")
+    )
+    position = models.PositiveSmallIntegerField(_("position"), default=0)
+    # Why the book serves the goal, as the model said it; empty for a book the
+    # user added.
+    reason = models.TextField(_("reason"), blank=True)
+    # Kept so that no run of the model puts the book on the path again.
+    dropped = models.BooleanField(_("taken off the path"), default=False)
+
+    class Meta:
+        ordering: ClassVar = ["position"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(fields=["goal", "book"], name="step_unique")
+        ]
+        verbose_name = _("step")
+        verbose_name_plural = _("steps")
+
+    def __str__(self) -> str:
+        return str(self.book)
+
+
 class IgnoredExtension(models.Model):
     extension = models.CharField(
         _("extension"),

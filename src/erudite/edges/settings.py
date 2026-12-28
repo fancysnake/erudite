@@ -10,6 +10,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(
     ALLOWED_HOSTS=(list, ["localhost"]),
+    CLAUDE_MODEL=(str, "claude-opus-5-5"),
     DATABASE_URL=str,
     DEBUG=(bool, False),
     LANGUAGE_CODE=(str, "en"),
@@ -123,6 +124,10 @@ MEDIA_ROOT = env("MEDIA_ROOT")
 # The local model that reads the pages of book files, and where Ollama runs it.
 OLLAMA_HOST: str = env("OLLAMA_HOST")
 OLLAMA_MODEL: str = env("OLLAMA_MODEL")
+
+# The paid model that builds the reading path of a goal, asked over the Claude
+# API. Its key is never a setting: the client reads `ANTHROPIC_API_KEY` itself.
+CLAUDE_MODEL: str = env("CLAUDE_MODEL")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

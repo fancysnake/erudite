@@ -15,8 +15,10 @@ from erudite.links.db.django.models import (
     Book,
     BookAuthor,
     Decision,
+    Goal,
     IgnoredExtension,
     RawBook,
+    Step,
     Sync,
 )
 
@@ -35,12 +37,15 @@ if TYPE_CHECKING:
     DecisionAdminBase = admin.ModelAdmin[Decision]
     SyncAdminBase = admin.ModelAdmin[Sync]
     BookAuthorInlineBase = admin.TabularInline[BookAuthor, Book]
+    GoalAdminBase = admin.ModelAdmin[Goal]
+    StepInlineBase = admin.TabularInline[Step, Goal]
 else:
     from unfold.admin import ModelAdmin, TabularInline
 
     AuthorAdminBase = BookAdminBase = RawBookAdminBase = ModelAdmin
     IgnoredExtensionAdminBase = DecisionAdminBase = SyncAdminBase = ModelAdmin
-    BookAuthorInlineBase = TabularInline
+    BookAuthorInlineBase = StepInlineBase = TabularInline
+    GoalAdminBase = ModelAdmin
 
 
 @runtime_checkable
@@ -168,3 +173,15 @@ class DecisionAdmin(DecisionAdminBase):
     @override
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
+
+
+class StepInline(StepInlineBase):
+    model = Step
+    extra = 0
+    autocomplete_fields = ("book",)
+
+
+@admin.register(Goal)
+class GoalAdmin(GoalAdminBase):
+    search_fields = ("text",)
+    inlines = (StepInline,)

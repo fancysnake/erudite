@@ -1,0 +1,39 @@
+{% extends "erudite/base.html" %}
+{% load i18n %}
+{% block title %}
+  {% translate "Goals" %}
+{% endblock title %}
+{% block content %}
+  <h1>{% translate "Goals" %}</h1>
+  <form class="search" method="post">
+    {% csrf_token %}
+    <label class="visually-hidden" for="goal-text">{% translate "A new goal, in a sentence" %}</label>
+    <input id="goal-text"
+           type="text"
+           name="text"
+           placeholder="{% translate "Become a software architect…" %}"
+           autocomplete="off"
+           required>
+    <button type="submit">{% translate "Add the goal" %}</button>
+  </form>
+  {% if goals %}
+    <ul class="works">
+      {% for goal in goals %}
+        <li class="work">
+          <div>
+            <a href="{% url 'goal' goal.goal_id %}"><strong>{{ goal.text }}</strong></a>
+            <p class="count">
+              {% blocktranslate count counter=goal.books trimmed %}
+                {{ counter }} book on the path.
+              {% plural %}
+                {{ counter }} books on the path.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">{% translate "No goals yet. Write what you want to reach by reading." %}</p>
+  {% endif %}
+{% endblock content %}

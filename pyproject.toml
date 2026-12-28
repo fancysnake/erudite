@@ -34,6 +34,8 @@ django-unfold = "^0.110.0"
 pypdf = "^7.1.0"
 defusedxml = "^0.7.1"
 cryptography = "^51.0.1"
+anthropic = "^2.23.0"
+socksio = "^1.0.0"
 
 [tool.poetry.group.dev.dependencies]
 black = "^26.1.0"
@@ -96,8 +98,10 @@ template_extensions = 'html'
 known_first_party = ["erudite"]
 
 [tool.deptry.per_rule_ignores]
-# Loaded by Django from settings strings, never imported by name.
-DEP002 = ["django-unfold"]
+# django-unfold: loaded by Django from settings strings, never imported by name.
+# socksio: loaded by the HTTP client of anthropic when the environment names a
+# SOCKS proxy, as the fence sandbox does.
+DEP002 = ["django-unfold", "socksio"]
 
 # DJLINT
 

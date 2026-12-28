@@ -11,17 +11,20 @@ from erudite.links.db.django.repositories import (
     BookFileRepository,
     BookRepository,
     DecisionRepository,
+    GoalRepository,
     IgnoredExtensions,
     RawBookRepository,
     SyncRepository,
 )
 from erudite.links.goodreads.csv import GoodreadsCsvExport
 from erudite.links.local_model.ollama import OllamaModel
+from erudite.links.paid_model.claude import ClaudeModel
 from erudite.links.web.https import HttpsWebFiles
 from erudite.links.web.open_library import OpenLibraryHttp
 from erudite.mills import (
     BookFilesService,
     ClassificationService,
+    GoalService,
     LibraryService,
     VendorService,
     WorkService,
@@ -80,6 +83,14 @@ class Services(ServicesProtocol):
             decisions=DecisionRepository(),
             open_library=OPEN_LIBRARY,
             transaction=transaction,
+        )
+
+    @cached_property
+    def goals(self) -> GoalService:
+        return GoalService(
+            goals=GoalRepository(),
+            books=BookRepository(),
+            model=ClaudeModel(model=settings.CLAUDE_MODEL),
         )
 
     @cached_property

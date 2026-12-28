@@ -1,0 +1,106 @@
+{% extends "erudite/base.html" %}
+{% load i18n %}
+{% block title %}
+  {{ goal.text }}
+{% endblock title %}
+{% block content %}
+  <p>
+    <a href="{% url 'goals' %}">{% translate "Back to the goals" %}</a>
+  </p>
+  <h1>{{ goal.text }}</h1>
+  <form method="post"
+        action="{% url 'goal_build' goal.goal_id %}"
+        hx-boost="true"
+        hx-disabled-elt="find button"
+        hx-indicator="#building">
+    {% csrf_token %}
+    <button class="button--primary" type="submit">{% translate "Ask Claude for books" %}</button>
+    <p class="count">
+      {% blocktranslate trimmed %}
+        Sends the goal and the title, authors and description of every book
+        to the Claude API, which is paid by the request. The answer can take
+        minutes. A run only adds books: the path you have stays as it is.
+      {% endblocktranslate %}
+    </p>
+    <p class="loading htmx-indicator" id="building" aria-live="polite">{% translate "Claude reads the library…" %}</p>
+  </form>
+  <h2>{% translate "Reading path" %}</h2>
+  {% if goal.steps %}
+    <ol class="path">
+      {% for step in goal.steps %}
+        <li>
+          <a href="{% url 'book' step.book.book_id %}"><strong>{{ step.book.title }}</strong></a>
+          <span class="books__authors">{{ step.book.authors|join:", " }}</span>
+          <span class="count">{{ step.book.status }}</span>
+          {% if step.reason %}<p>{{ step.reason }}</p>{% endif %}
+          <form class="actions"
+                method="post"
+                action="{% url 'goal_step' goal.goal_id step.book.book_id %}">
+            {% csrf_token %}
+            {% if not forloop.first %}
+              <button type="submit" name="move" value="{{ forloop.counter0|add:"-1" }}">
+                {% translate "Up" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+              </button>
+            {% endif %}
+            {% if not forloop.last %}
+              <button type="submit" name="move" value="{{ forloop.counter }}">
+                {% translate "Down" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+              </button>
+            {% endif %}
+            <button type="submit" name="remove" value="1">
+              {% translate "Remove" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+            </button>
+          </form>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="empty">{% translate "No book on the path yet. Ask Claude, or add a book below." %}</p>
+  {% endif %}
+  <h2>{% translate "Add a book" %}</h2>
+  <form class="search" method="get">
+    <label class="visually-hidden" for="search-q">{% translate "Search the library" %}</label>
+    <input id="search-q"
+           type="search"
+           name="q"
+           value="{{ query }}"
+           placeholder="{% translate "Title, author or series…" %}"
+           autocomplete="off">
+    <button type="submit">{% translate "Search" %}</button>
+  </form>
+  {% if books.books %}
+    {% if books.pages > 1 %}
+      <p class="count">
+        {% blocktranslate with shown=books.books|length count counter=books.total trimmed %}
+          The first {{ shown }} of {{ counter }} book. Narrow the search to see the rest.
+        {% plural %}
+          The first {{ shown }} of {{ counter }} books. Narrow the search to see the rest.
+        {% endblocktranslate %}
+      </p>
+    {% endif %}
+    <ul class="works">
+      {% for book in books.books %}
+        <li class="work">
+          <div>
+            <a href="{% url 'book' book.book_id %}"><strong>{{ book.title }}</strong></a>
+            <span class="books__authors">{{ book.authors|join:", " }}</span>
+            <span class="count">{{ book.status }}</span>
+            {% if book.book_id in on_path %}
+              <p class="count">{% translate "On the path." %}</p>
+            {% else %}
+              <form method="post"
+                    action="{% url 'goal_step' goal.goal_id book.book_id %}">
+                {% csrf_token %}
+                <button type="submit" name="add" value="1">
+                  {% translate "Add to the path" %}<span class="visually-hidden">: {{ book.title }}</span>
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif query %}
+    <p class="empty">{% translate "No book matches the search." %}</p>
+  {% endif %}
+{% endblock content %}

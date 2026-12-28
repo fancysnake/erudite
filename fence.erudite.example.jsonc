@@ -15,8 +15,10 @@
     "allowLocalOutboundPorts": [11434],
 
     // The Open Library picker and its cover images, which redirect to
-    // archive.org. Every other host is blocked.
+    // archive.org. The Claude API, which builds the reading path of a goal.
+    // Every other host is blocked.
     "allowedDomains": [
+      "api.anthropic.com",
       "openlibrary.org",
       "covers.openlibrary.org",
       "archive.org",
