@@ -69,24 +69,34 @@ def goal_build(request: RootRequest, goal_id: int) -> HttpResponse:
     return redirect("goal", goal_id)
 
 
-def _change(request: RootRequest, goal_id: int, *, book_id: int) -> None:
-    services = request.services.goals
-    if (position := request.POST.get("move", "")).isdecimal():
-        services.move(goal_id, book_id, position=int(position))
-    elif "remove" in request.POST:
-        services.remove(goal_id, book_id)
-    elif "add" in request.POST:
-        services.add(goal_id, book_id)
-    else:
-        msg = "The request names no change to the path."
-        raise Http404(msg)
+@require_POST
+def goal_add(request: RootRequest, goal_id: int, *, book_id: int) -> HttpResponse:
+    """Add the book to the end of the path."""
+    try:
+        request.services.goals.add(goal_id, book_id)
+    except NotFoundError as exc:
+        raise Http404(str(exc)) from exc
+    return redirect("goal", goal_id)
 
 
 @require_POST
-def goal_step(request: RootRequest, goal_id: int, *, book_id: int) -> HttpResponse:
-    """Add the book to the path, take it off, or move it to a position."""
+def goal_remove(request: RootRequest, goal_id: int, *, book_id: int) -> HttpResponse:
+    """Take the book off the path."""
     try:
-        _change(request, goal_id, book_id=book_id)
+        request.services.goals.remove(goal_id, book_id)
+    except NotFoundError as exc:
+        raise Http404(str(exc)) from exc
+    return redirect("goal", goal_id)
+
+
+@require_POST
+def goal_move(request: RootRequest, goal_id: int, *, book_id: int) -> HttpResponse:
+    """Move the book to the position the form names."""
+    if not (position := request.POST.get("position", "")).isdecimal():
+        msg = "The request names no position on the path."
+        raise Http404(msg)
+    try:
+        request.services.goals.move(goal_id, book_id, position=int(position))
     except NotFoundError as exc:
         raise Http404(str(exc)) from exc
     return redirect("goal", goal_id)

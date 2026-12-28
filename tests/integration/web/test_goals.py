@@ -43,8 +43,8 @@ def _url(goal, *parts):
     return "".join([f"/goals/{goal.pk}/", *parts])
 
 
-def _step(goal, book):
-    return _url(goal, f"books/{book.pk}/")
+def _step(goal, book, *, action):
+    return _url(goal, f"books/{book.pk}/{action}/")
 
 
 def _messages(response):
@@ -145,12 +145,14 @@ def test_the_page_shows_the_path_in_order_with_the_ways_to_change_it(
     assert f'<a href="/books/{mort.pk}/"><strong>Mort</strong></a>' in text
     assert "Terry Pratchett" in text
     assert text.count("<p>Why ") == 2
-    assert [text.count(f'action="{_step(goal, book)}"') for book in books] == [1, 1, 1]
+    removes = [
+        text.count(f'action="{_step(goal, book, action="remove")}"') for book in books
+    ]
+    assert removes == [1, 1, 1]
     # The first book has no way up, the last none down.
-    assert text.count('name="move" value="0"') == 1
-    assert text.count('name="move" value="1"') == 2
-    assert text.count('name="move" value="2"') == 1
-    assert text.count('name="remove"') == 3
+    assert text.count('name="position" value="0"') == 1
+    assert text.count('name="position" value="1"') == 2
+    assert text.count('name="position" value="2"') == 1
     assert "No book on the path yet." not in text
 
 
@@ -173,8 +175,8 @@ def test_a_search_finds_books_to_add_and_marks_the_ones_on_the_path(
     assert [book.title for book in response.context["books"].books] == ["Dune", "Mort"]
     assert 'value="mort"' in response.text
     assert response.text.count("On the path.") == 1
-    assert response.text.count('name="add"') == 1
-    assert f'action="{_step(goal, dune)}">' in response.text
+    assert response.text.count('/add/"') == 1
+    assert f'action="{_step(goal, dune, action="add")}">' in response.text
     assert "Narrow the search" not in response.text
 
 
@@ -188,7 +190,7 @@ def test_a_search_says_when_it_finds_nothing_or_more_than_it_shows(browser, goal
     assert "No book matches the search." in none.text
     assert many.context["books"].total == 12
     assert "The first 10 of 12 books. Narrow the search to see the rest." in many.text
-    assert many.text.count('name="add"') == 10
+    assert many.text.count('/add/"') == 10
 
 
 def test_the_model_reads_the_library_and_its_books_go_on_the_path(
@@ -234,7 +236,7 @@ def test_a_second_run_leaves_a_removed_book_off_the_path(
 ):
     mort, dune, _ = books
     _path(goal, mort, dune)
-    browser.post(_step(goal, mort), {"remove": "1"})
+    browser.post(_step(goal, mort, action="remove"))
     paid_model.books = [{"book_id": mort.pk, "reason": "Again."}]
 
     response = browser.post(_url(goal, "build/"))
@@ -268,55 +270,56 @@ def test_a_run_and_a_change_of_the_path_need_a_post(browser, goal, *, books):
     assert browser.get(_url(goal, "build/")).status_code == (
         HTTPStatus.METHOD_NOT_ALLOWED
     )
-    assert browser.get(_step(goal, books[0])).status_code == (
-        HTTPStatus.METHOD_NOT_ALLOWED
-    )
+    for action in ("add", "remove", "move"):
+        response = browser.get(_step(goal, books[0], action=action))
+        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
 def test_the_user_adds_moves_and_removes_books_of_the_path(browser, goal, *, books):
     mort, dune, emma = books
     _path(goal, mort, dune)
 
-    added = browser.post(_step(goal, emma), {"add": "1"})
+    added = browser.post(_step(goal, emma, action="add"))
     assert added.status_code == HTTPStatus.FOUND
     assert added.url == _url(goal)
     assert _order(goal) == ["Mort", "Dune", "Emma"]
 
-    browser.post(_step(goal, emma), {"add": "1"})
+    browser.post(_step(goal, emma, action="add"))
     assert _order(goal) == ["Mort", "Dune", "Emma"]
 
-    moved = browser.post(_step(goal, emma), {"move": "0"})
+    moved = browser.post(_step(goal, emma, action="move"), {"position": "0"})
     assert moved.url == _url(goal)
     assert _order(goal) == ["Emma", "Mort", "Dune"]
 
-    removed = browser.post(_step(goal, mort), {"remove": "1"})
+    removed = browser.post(_step(goal, mort, action="remove"))
     assert removed.url == _url(goal)
     assert _order(goal) == ["Emma", "Dune"]
 
-    browser.post(_step(goal, mort), {"add": "1"})
+    browser.post(_step(goal, mort, action="add"))
     assert _order(goal) == ["Emma", "Dune", "Mort"]
     assert Step.objects.get(book=mort).reason == "Why Mort."
 
 
 @pytest.mark.parametrize(
-    ("book", "data"),
+    ("book", "action", "data"),
     (
-        ("on", {}),
-        ("on", {"move": "up"}),
-        ("on", {"move": "-1"}),
-        ("off", {"move": "0"}),
-        ("off", {"remove": "1"}),
-        ("none", {"add": "1"}),
+        ("on", "move", {}),
+        ("on", "move", {"position": "up"}),
+        ("on", "move", {"position": "-1"}),
+        ("off", "move", {"position": "0"}),
+        ("off", "remove", {}),
+        ("none", "add", {}),
     ),
 )
 def test_a_change_the_path_cannot_take_is_not_found(
-    browser, goal, *, books, book, data
+    browser, goal, *, books, book, action, data
 ):
     mort, dune, _ = books
     _path(goal, mort)
-    url = {"on": _step(goal, mort), "off": _step(goal, dune)}.get(
-        book, _url(goal, "books/404/")
-    )
+    url = {
+        "on": _step(goal, mort, action=action),
+        "off": _step(goal, dune, action=action),
+    }.get(book, _url(goal, f"books/404/{action}/"))
 
     response = browser.post(url, data)
 
@@ -324,8 +327,11 @@ def test_a_change_the_path_cannot_take_is_not_found(
     assert _order(goal) == ["Mort"]
 
 
-def test_a_change_for_a_goal_the_library_lacks_is_not_found(browser, books):
-    response = browser.post(f"/goals/404/books/{books[0].pk}/", {"add": "1"})
+@pytest.mark.parametrize("action", ("add", "remove", "move"))
+def test_a_change_for_a_goal_the_library_lacks_is_not_found(browser, *, books, action):
+    response = browser.post(
+        f"/goals/404/books/{books[0].pk}/{action}/", {"position": "0"}
+    )
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert not Step.objects.exists()

@@ -33,24 +33,33 @@
           <span class="books__authors">{{ step.book.authors|join:", " }}</span>
           <span class="count">{{ step.book.status }}</span>
           {% if step.reason %}<p>{{ step.reason }}</p>{% endif %}
-          <form class="actions"
-                method="post"
-                action="{% url 'goal_step' goal.goal_id step.book.book_id %}">
-            {% csrf_token %}
+          <div class="actions">
             {% if not forloop.first %}
-              <button type="submit" name="move" value="{{ forloop.counter0|add:"-1" }}">
-                {% translate "Up" %}<span class="visually-hidden">: {{ step.book.title }}</span>
-              </button>
+              <form method="post"
+                    action="{% url 'goal_move' goal.goal_id step.book.book_id %}">
+                {% csrf_token %}
+                <button type="submit" name="position" value="{{ forloop.counter0|add:"-1" }}">
+                  {% translate "Up" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+                </button>
+              </form>
             {% endif %}
             {% if not forloop.last %}
-              <button type="submit" name="move" value="{{ forloop.counter }}">
-                {% translate "Down" %}<span class="visually-hidden">: {{ step.book.title }}</span>
-              </button>
+              <form method="post"
+                    action="{% url 'goal_move' goal.goal_id step.book.book_id %}">
+                {% csrf_token %}
+                <button type="submit" name="position" value="{{ forloop.counter }}">
+                  {% translate "Down" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+                </button>
+              </form>
             {% endif %}
-            <button type="submit" name="remove" value="1">
-              {% translate "Remove" %}<span class="visually-hidden">: {{ step.book.title }}</span>
-            </button>
-          </form>
+            <form method="post"
+                  action="{% url 'goal_remove' goal.goal_id step.book.book_id %}">
+              {% csrf_token %}
+              <button type="submit">
+                {% translate "Remove" %}<span class="visually-hidden">: {{ step.book.title }}</span>
+              </button>
+            </form>
+          </div>
         </li>
       {% endfor %}
     </ol>
@@ -88,10 +97,9 @@
             {% if book.book_id in on_path %}
               <p class="count">{% translate "On the path." %}</p>
             {% else %}
-              <form method="post"
-                    action="{% url 'goal_step' goal.goal_id book.book_id %}">
+              <form method="post" action="{% url 'goal_add' goal.goal_id book.book_id %}">
                 {% csrf_token %}
-                <button type="submit" name="add" value="1">
+                <button type="submit">
                   {% translate "Add to the path" %}<span class="visually-hidden">: {{ book.title }}</span>
                 </button>
               </form>

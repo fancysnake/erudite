@@ -29,7 +29,7 @@ before adding or moving code.
 - The app's own pages ask for no login. Only the admin does.
 - Never write to, rename or move a book file.
 - Never write to Goodreads.
-- Only titles, authors, ISBNs and descriptions leave the machine.
+- Only titles, authors, ISBNs and descriptions of books, and the text of a goal, leave the machine.
 - Zero Node: no `package.json`, no bundler. Plain CSS, HTMX as one vendored file.
 - No inline lint suppressions, no global rule disabling to get green.
 - Strings wrapped for i18n, English only; schema changes get a reversible migration.

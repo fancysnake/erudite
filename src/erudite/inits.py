@@ -91,6 +91,7 @@ class Services(ServicesProtocol):
             goals=GoalRepository(),
             books=BookRepository(),
             model=ClaudeModel(model=settings.CLAUDE_MODEL),
+            transaction=transaction,
         )
 
     @cached_property

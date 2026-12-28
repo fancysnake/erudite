@@ -10,6 +10,7 @@ from erudite.pacts import (
     NotFoundError,
     StepDTO,
 )
+from tests.transactions import inside_transaction
 
 GOAL = 3
 TEXT = "Become a software architect"
@@ -45,7 +46,10 @@ def _service(*, path=(), library=range(1, 10), dropped=(), proposed=()):
     model.path.return_value = [
         {"book_id": book_id, "reason": f" why {book_id} "} for book_id in proposed
     ]
-    return GoalService(goals=goals, books=books, model=model), goals, model
+    service = GoalService(
+        goals=goals, books=books, model=model, transaction=goals.transaction
+    )
+    return service, goals, model
 
 
 def test_a_run_puts_the_books_the_model_names_on_an_empty_path_in_its_order():
@@ -87,10 +91,34 @@ def test_a_run_on_an_empty_library_does_not_ask_the_model():
     goals.arrange.assert_not_called()
 
 
-def test_a_new_goal_is_stored_without_the_space_around_it():
+def test_a_run_reads_the_path_again_after_the_model_answers():
+    service, goals, model = _service(path=[1, 2], proposed=[1, 2, 3])
+    answer = model.path.return_value
+
+    def change_the_path(*_):
+        goals.get.return_value = GoalDTO(goal_id=GOAL, text=TEXT, steps=(_step(1),))
+        goals.dropped.return_value = {2}
+        return answer
+
+    model.path.side_effect = change_the_path
+
+    assert service.build(GOAL) == 1
+
+    goals.arrange.assert_called_once_with(GOAL, [1, 3], reasons={3: "why 3"})
+
+
+def test_a_run_reads_and_writes_the_path_in_one_transaction():
+    service, goals, _ = _service(proposed=[1])
+
+    service.build(GOAL)
+
+    assert inside_transaction(goals) == ["get", "dropped", "arrange"]
+
+
+def test_a_new_goal_is_stored_as_given():
     service, goals, _ = _service()
 
-    assert service.create(f"  {TEXT}\n") is goals.create.return_value
+    assert service.create(TEXT) is goals.create.return_value
 
     goals.create.assert_called_once_with(TEXT)
 

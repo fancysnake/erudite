@@ -328,6 +328,7 @@ class GoalRepository(GoalRepositoryProtocol):
                         book_id=book_id,
                         position=position,
                         reason=reasons.get(book_id, ""),
+                        dropped=False,
                     )
                     for position, book_id in enumerate(order)
                 ),

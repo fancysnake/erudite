@@ -492,8 +492,9 @@ class GoalRepositoryProtocol(Protocol):
 
         A book new to the path gets its reason from `reasons`, or none. A book
         that was on the path before, also one the user took off, keeps the
-        reason it has. `NotFoundError` if the library lacks the goal or one of
-        the books.
+        reason it has. Every book of `order` is on the path afterwards: a book
+        the user took off is put back. `NotFoundError` if the library lacks the
+        goal or one of the books.
         """
 
     def drop(self, goal_id: int, book_id: int) -> None:

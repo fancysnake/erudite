@@ -495,10 +495,12 @@ class GoalService(GoalServiceProtocol):
         goals: GoalRepositoryProtocol,
         books: BookRepositoryProtocol,
         model: PaidModelProtocol,
+        transaction: TransactionProtocol,
     ) -> None:
         self._goals = goals
         self._books = books
         self._model = model
+        self._transaction = transaction
 
     @override
     def goals(self) -> tuple[GoalSummaryDTO, ...]:
@@ -510,7 +512,7 @@ class GoalService(GoalServiceProtocol):
 
     @override
     def create(self, text: str) -> int:
-        return self._goals.create(text.strip())
+        return self._goals.create(text)
 
     @override
     def build(self, goal_id: int) -> int:
@@ -518,16 +520,20 @@ class GoalService(GoalServiceProtocol):
         # An empty library has nothing to send, and the model is paid by the call.
         if not (library := self._books.catalog()):
             return 0
-        path = _path(goal)
-        # The model can invent a number; a book the user took off stays off.
-        offered = {book.book_id for book in library} - self._goals.dropped(goal_id)
-        reasons: dict[int, str] = {}
-        for step in self._model.path(goal.text, library):
-            if step["book_id"] in offered:
-                # Of a book named twice, the first place counts.
-                reasons.setdefault(step["book_id"], step["reason"].strip())
-        new = {book: reason for book, reason in reasons.items() if book not in path}
-        self._goals.arrange(goal_id, _placed(path, list(reasons)), reasons=new)
+        answer = self._model.path(goal.text, library)
+        # The model may take minutes, and the user may change the path meanwhile:
+        # read the path again, in the transaction that writes it.
+        with self._transaction.atomic():
+            path = _path(self._goals.get(goal_id))
+            # The model can invent a number; a book the user took off stays off.
+            offered = {book.book_id for book in library} - self._goals.dropped(goal_id)
+            reasons: dict[int, str] = {}
+            for step in answer:
+                if step["book_id"] in offered:
+                    # Of a book named twice, the first place counts.
+                    reasons.setdefault(step["book_id"], step["reason"].strip())
+            new = {b: reason for b, reason in reasons.items() if b not in path}
+            self._goals.arrange(goal_id, _placed(path, list(reasons)), reasons=new)
         return len(new)
 
     @override
