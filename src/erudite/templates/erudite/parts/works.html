@@ -1,13 +1,13 @@
 {% load i18n %}
-{% if candidates.failure %}
-  <p class="message message--error">{{ candidates.failure }}</p>
+{% if found.failure %}
+  <p class="message message--error">{{ found.failure }}</p>
   <button type="button"
           hx-get="{{ request.get_full_path }}"
           hx-target="#works"
           hx-disabled-elt="this">{% translate "Search again" %}</button>
 {% endif %}
 <ul class="works">
-  {% for work in candidates.works %}
+  {% for work in found.works %}
     <li class="work">
       {% if work.cover %}
         <img class="work__cover"
@@ -53,7 +53,7 @@
       </div>
     </li>
   {% empty %}
-    {% if not candidates.failure %}
+    {% if not found.failure %}
       <li class="empty">{% translate "Open Library found no work. Change the search." %}</li>
     {% endif %}
   {% endfor %}

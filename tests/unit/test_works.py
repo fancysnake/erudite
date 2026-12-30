@@ -5,9 +5,10 @@ import pytest
 
 from erudite.mills import WorkService
 from erudite.pacts import (
-    CandidatesDTO,
+    FoundWorksDTO,
     NotFoundError,
     OpenLibraryError,
+    PickerDTO,
     SyncType,
     WorkDTO,
 )
@@ -41,29 +42,18 @@ def _service(*, found=(), **held):
 
 
 def test_the_first_search_is_for_the_title_and_authors_of_the_book():
-    service, books, open_library = _service(found=[[FOX, FILM]])
+    service, books, open_library = _service()
 
-    candidates = service.candidates(BOOK)
+    picker = service.picker(BOOK)
 
-    assert candidates == CandidatesDTO(
+    assert picker == PickerDTO(
         book_id=BOOK,
         title="mr fox",
         authors=("Dahl",),
         query="mr fox Dahl",
-        works=(FOX, FILM),
+        searches=("mr fox Dahl",),
     )
     books.fields.assert_called_once_with(BOOK)
-    open_library.search.assert_called_once_with("mr fox Dahl")
-
-
-def test_candidates_without_a_search_hold_the_book_and_the_query_only():
-    service, _books, open_library = _service(isbn13="9780140328721")
-
-    candidates = service.candidates(BOOK, search=False)
-
-    assert candidates == CandidatesDTO(
-        book_id=BOOK, title="mr fox", authors=("Dahl",), query="mr fox Dahl", works=()
-    )
     open_library.search.assert_not_called()
 
 
@@ -74,35 +64,44 @@ def test_candidates_without_a_search_hold_the_book_and_the_query_only():
         ({"isbn13": "", "isbn10": "0140328726"}, "0140328726"),
     ),
 )
-def test_the_work_of_an_isbn_the_book_holds_comes_first_and_once(held, isbn):
-    service, _books, open_library = _service(found=[[FOX], [FILM, FOX]], **held)
+def test_the_search_for_an_isbn_the_book_holds_comes_first(held, isbn):
+    service, _books, _open_library = _service(**held)
 
-    candidates = service.candidates(BOOK)
+    picker = service.picker(BOOK)
 
-    assert candidates.works == (FOX, FILM)
-    assert open_library.search.call_args_list == [
-        call(f"isbn:{isbn}"),
-        call("mr fox Dahl"),
-    ]
+    assert picker.query == "mr fox Dahl"
+    assert picker.searches == (f"isbn:{isbn}", "mr fox Dahl")
 
 
 def test_a_search_the_user_typed_is_the_only_search():
-    service, _books, open_library = _service(found=[[FILM]], isbn13="9780140328721")
+    service, _books, _open_library = _service(isbn13="9780140328721")
 
-    candidates = service.candidates(BOOK, "  fantastic fox ")
+    picker = service.picker(BOOK, "  fantastic fox ")
 
-    assert candidates.query == "fantastic fox"
-    assert candidates.works == (FILM,)
-    open_library.search.assert_called_once_with("fantastic fox")
+    assert picker.query == "fantastic fox"
+    assert picker.searches == ("fantastic fox",)
 
 
-def test_an_empty_search_asks_open_library_nothing():
+def test_a_work_two_searches_find_stays_in_its_first_place():
+    service, books, open_library = _service(found=[[FOX], [FILM, FOX]])
+
+    found = service.find(["isbn:9780140328721", " mr fox Dahl "])
+
+    assert found == FoundWorksDTO(works=(FOX, FILM))
+    assert open_library.search.call_args_list == [
+        call("isbn:9780140328721"),
+        call("mr fox Dahl"),
+    ]
+    books.fields.assert_not_called()
+
+
+@pytest.mark.parametrize("searches", ([], [" "], ["", " "]))
+def test_an_empty_search_asks_open_library_nothing(searches):
     service, _books, open_library = _service()
 
-    candidates = service.candidates(BOOK, " ")
+    found = service.find(searches)
 
-    assert not candidates.query
-    assert not candidates.works
+    assert found == FoundWorksDTO(works=())
     open_library.search.assert_not_called()
 
 
@@ -197,20 +196,17 @@ def test_a_pick_of_something_that_is_no_work_id_asks_open_library_nothing(work_i
     books.set_work.assert_not_called()
 
 
-def test_a_failed_search_still_gives_the_book_and_what_was_found():
-    service, _books, open_library = _service(isbn13="9780140328721")
+def test_a_failed_search_still_gives_what_was_found():
+    service, _books, open_library = _service()
     open_library.search.side_effect = [[FOX], OpenLibraryError("no answer")]
 
-    candidates = service.candidates(BOOK)
+    found = service.find(["isbn:9780140328721", "mr fox Dahl", "fox"])
 
-    assert candidates == CandidatesDTO(
-        book_id=BOOK,
-        title="mr fox",
-        authors=("Dahl",),
-        query="mr fox Dahl",
-        works=(FOX,),
-        failure="no answer",
-    )
+    assert found == FoundWorksDTO(works=(FOX,), failure="no answer")
+    assert open_library.search.call_args_list == [
+        call("isbn:9780140328721"),
+        call("mr fox Dahl"),
+    ]
 
 
 def test_a_pick_for_a_book_the_library_lacks_asks_open_library_nothing():
