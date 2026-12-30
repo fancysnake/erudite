@@ -109,7 +109,9 @@ def test_the_works_are_the_ones_the_first_visit_asks_for(
     assert "No description." in response.text
     assert '<a href="https://openlibrary.org/works/OL45804W">' in response.text
     assert "OL45804W at Open Library" in response.text
-    assert f'name="work" value="{FOX_ID}"' in response.text
+    assert 'form="pick-work"' in response.text
+    assert f'value="{FOX_ID}"' in response.text
+    assert "<form" not in response.text
     assert "Search again" not in response.text
 
 

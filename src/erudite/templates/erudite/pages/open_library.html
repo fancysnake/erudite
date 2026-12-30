@@ -28,7 +28,10 @@
     {% for book in queue %}<input type="hidden" name="queue" value="{{ book }}">{% endfor %}
     <button type="submit">{% translate "Search" %}</button>
   </form>
-  <div id="works" hx-get="{{ works }}" hx-trigger="load" aria-live="polite">
+  <form id="pick-work" method="post">
+    {% csrf_token %}
+  </form>
+  <div id="works"hx-get="{{ works }}" hx-trigger="load" aria-live="polite">
     <p class="loading">{% translate "Searching Open Library…" %}</p>
   </div>
 {% endblock content %}
