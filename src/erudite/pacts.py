@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict
 
 if TYPE_CHECKING:
     import datetime as dt
-    from collections.abc import Collection
+    from collections.abc import Collection, Iterable
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -340,16 +340,27 @@ class WorkDTO:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CandidatesDTO:
-    """A book as the library holds it, and the works a search found for it.
+class PickerDTO:
+    """A book as the library holds it, and how to find its works.
 
-    `failure` says why a search failed; `works` then holds what was found before.
+    `query` is the text the user sees and changes; `searches` are what Open
+    Library gets, in order.
     """
 
     book_id: int
     title: str
     authors: tuple[str, ...]
     query: str
+    searches: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundWorksDTO:
+    """The works some searches found.
+
+    `failure` says why a search failed; `works` then holds what was found before.
+    """
+
     works: tuple[WorkDTO, ...]
     failure: str = ""
 
@@ -679,17 +690,18 @@ class ClassificationServiceProtocol(Protocol):
 
 
 class WorkServiceProtocol(Protocol):
-    def candidates(
-        self, book_id: int, query: str | None = None, *, search: bool = True
-    ) -> CandidatesDTO:
-        """Search Open Library for the works the book may be.
+    def picker(self, book_id: int, query: str | None = None) -> PickerDTO:
+        """Return the book and the searches for the works it may be.
 
-        Without `search` nothing is sent and no work is found: the answer holds
-        the book and the query only.
+        Nothing is sent to Open Library. Without `query` the search is for the
+        title and authors of the book, after a search for an ISBN the book
+        holds. `NotFoundError` if the library has no such book.
+        """
 
-        Without `query` the search is for the title and authors of the book, and
-        the work of an ISBN the book holds comes first. `NotFoundError` if the
-        library has no such book. A failed search raises nothing: the answer
+    def find(self, searches: Iterable[str]) -> FoundWorksDTO:
+        """Search Open Library; a work two searches find stays in its first place.
+
+        A blank search is not sent. A failed search raises nothing: the answer
         holds its message in `failure` and the works found before it.
         """
 

@@ -12,17 +12,18 @@ from erudite.pacts import (
     BookFilesServiceProtocol,
     BookListDTO,
     BookSource,
-    CandidatesDTO,
     ChangeDTO,
     ClassificationServiceProtocol,
     ClassifyOutcome,
     DecisionDTO,
     DownloadError,
+    FoundWorksDTO,
     GoalServiceProtocol,
     LibraryServiceProtocol,
     NotFoundError,
     OpenLibraryError,
     PickedWorkData,
+    PickerDTO,
     ProposalOutcome,
     RawBookData,
     SyncProgressDTO,
@@ -34,7 +35,7 @@ from erudite.pacts import (
 from erudite.specs import ISBN_IN_TEXT, WORK_ID
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable, Collection, Iterable
     from pathlib import Path
 
     from erudite.pacts import (
@@ -409,9 +410,7 @@ class WorkService(WorkServiceProtocol):
         self._transaction = transaction
 
     @override
-    def candidates(
-        self, book_id: int, query: str | None = None, *, search: bool = True
-    ) -> CandidatesDTO:
+    def picker(self, book_id: int, query: str | None = None) -> PickerDTO:
         held = self._books.fields(book_id)
         # `None` is a first visit; a blank query is one the user sent.
         if query is None:
@@ -419,10 +418,19 @@ class WorkService(WorkServiceProtocol):
         else:
             query = query.strip()
             searches = [query]
-        # By work id: a work two searches find stays in its first place.
+        return PickerDTO(
+            book_id=book_id,
+            title=held.get("title", ""),
+            authors=tuple(held.get("authors", [])),
+            query=query,
+            searches=tuple(searches),
+        )
+
+    @override
+    def find(self, searches: Iterable[str]) -> FoundWorksDTO:
         works: dict[str, WorkDTO] = {}
         failure = ""
-        for text in [text for text in searches if text and search]:
+        for text in [text for search in searches if (text := search.strip())]:
             try:
                 found = self._open_library.search(text)
             except OpenLibraryError as exc:
@@ -430,14 +438,7 @@ class WorkService(WorkServiceProtocol):
                 break
             for work in found:
                 works.setdefault(work.work_id, work)
-        return CandidatesDTO(
-            book_id=book_id,
-            title=held.get("title", ""),
-            authors=tuple(held.get("authors", [])),
-            query=query,
-            works=tuple(works.values()),
-            failure=failure,
-        )
+        return FoundWorksDTO(works=tuple(works.values()), failure=failure)
 
     @override
     def pick(self, book_id: int, work_id: str) -> None:
