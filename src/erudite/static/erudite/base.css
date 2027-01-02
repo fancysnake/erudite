@@ -125,7 +125,16 @@ button:hover {
 }
 
 .site-header {
+  align-items: baseline;
   border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 1rem;
 }
 
 .site-header__name {
@@ -383,6 +392,11 @@ th.books__pick {
   flex: none;
   height: auto;
   width: 180px;
+}
+
+.path li {
+  border-top: 1px solid var(--line);
+  padding-block: 0.75rem;
 }
 
 .facts {

@@ -8,6 +8,7 @@ from erudite.links.db.django.models import (
     Author,
     Book,
     Decision,
+    Goal,
     IgnoredExtension,
     RawBook,
     Sync,
@@ -296,3 +297,14 @@ def test_admin_lists_the_sync_log_and_filters_it_by_type(admin_client):
     assert [str(sync) for sync in response.context["cl"].result_list] == [
         "Open Library: Mort"
     ]
+
+
+def test_admin_shows_a_goal_with_the_books_of_its_path(admin_client):
+    goal = Goal.objects.create(text="Become a software architect")
+    goal.steps.create(book=_book("Mort", "Terry Pratchett"), reason="The foundation.")
+
+    response = admin_client.get(f"/admin/erudite_db/goal/{goal.pk}/change/")
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Become a software architect" in response.text
+    assert "The foundation." in response.text

@@ -39,6 +39,10 @@ class LocalModelError(Exception):
     """The local model gave no answer, or one that cannot be read."""
 
 
+class PaidModelError(Exception):
+    """The paid model gave no answer, or one that cannot be read."""
+
+
 class BookSource(StrEnum):
     GOODREADS = "goodreads"
     FILE = "file"
@@ -224,6 +228,49 @@ class BookDTO:
     raw_books: tuple[RawBookDTO, ...]
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LibraryBookDTO:
+    """A book as a paid model reads it: nothing else of the book leaves the machine."""
+
+    book_id: int
+    title: str
+    authors: tuple[str, ...]
+    description: str
+
+
+class StepData(TypedDict):
+    """One book a model puts on the path of a goal, and why in one line."""
+
+    book_id: int
+    reason: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StepDTO:
+    """A book on the path of a goal; `reason` is empty for a book the user added."""
+
+    book: BookSummaryDTO
+    reason: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GoalDTO:
+    """A goal and its path: the books that serve it, in reading order."""
+
+    goal_id: int
+    text: str
+    steps: tuple[StepDTO, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GoalSummaryDTO:
+    """A goal as the list of goals shows it; `books` counts the books on its path."""
+
+    goal_id: int
+    text: str
+    books: int
+
+
 # The numbers of books a page of the book list may show; the first is the default.
 PAGE_SIZES = (10, 25, 50, 100)
 
@@ -345,6 +392,16 @@ class LocalModelProtocol(Protocol):
         """
 
 
+class PaidModelProtocol(Protocol):
+    def path(self, goal: str, books: list[LibraryBookDTO]) -> list[StepData]:
+        """Return the books of `books` that serve the goal, in reading order.
+
+        The model may name a book twice, or one that is not among `books`.
+        `PaidModelError` if the model gives no answer or one that cannot be
+        read.
+        """
+
+
 class WebFilesProtocol(Protocol):
     def read(self, host: str, path: str) -> bytes:
         """Return the file at `path` of `host`, asked over HTTPS.
@@ -411,13 +468,50 @@ class BookRepositoryProtocol(Protocol):
         waits for it.
         """
 
+    def catalog(self) -> list[LibraryBookDTO]:
+        """Return every book of the library, in the same order on every call."""
+
     def merge(self, book_id: int, other_ids: Collection[int]) -> None:
         """Move what the other books hold to the book and remove them, or do none.
 
-        The raw books and the sync log entries move. A decision that waits for
-        one of the other books goes with it, and so does its cover image.
+        The raw books and the sync log entries move. So does the place of
+        another book on the path of a goal, unless the book has one on that
+        path. A decision that waits for one of the other books goes with it,
+        and so does its cover image.
         `book_id` among `other_ids` is ignored. `NotFoundError` if the library
         lacks one of the books.
+        """
+
+
+class GoalRepositoryProtocol(Protocol):
+    def summaries(self) -> list[GoalSummaryDTO]:
+        """Return every goal, the oldest first."""
+
+    def create(self, text: str) -> int:
+        """Add a goal with an empty path; return its id."""
+
+    def get(self, goal_id: int) -> GoalDTO:
+        """Return the goal with its path; `NotFoundError` if no such goal."""
+
+    def dropped(self, goal_id: int) -> set[int]:
+        """Return the books the user took off the path of the goal."""
+
+    def arrange(
+        self, goal_id: int, order: list[int], *, reasons: dict[int, str]
+    ) -> None:
+        """Make `order` the order of the books on the path of the goal.
+
+        A book new to the path gets its reason from `reasons`, or none. A book
+        that was on the path before, also one the user took off, keeps the
+        reason it has. Every book of `order` is on the path afterwards: a book
+        the user took off is put back. `NotFoundError` if the library lacks the
+        goal or one of the books.
+        """
+
+    def drop(self, goal_id: int, book_id: int) -> None:
+        """Take the book off the path of the goal, and remember that it was on it.
+
+        `NotFoundError` if the book is not on the path.
         """
 
 
@@ -621,6 +715,49 @@ class WorkServiceProtocol(Protocol):
         """
 
 
+class GoalServiceProtocol(Protocol):
+    def goals(self) -> tuple[GoalSummaryDTO, ...]:
+        """Return every goal, the oldest first."""
+
+    def goal(self, goal_id: int) -> GoalDTO:
+        """Return the goal with its path; `NotFoundError` if no such goal."""
+
+    def create(self, text: str) -> int:
+        """Add the goal the user wrote, with an empty path; return its id."""
+
+    def build(self, goal_id: int) -> int:
+        """Let the paid model add books of the library to the path of the goal.
+
+        The model reads the title, the authors and the description of every
+        book, whatever its reading status. A run only adds: no book on the path
+        moves, leaves or gets a new reason, and a book the user took off stays
+        off. A new book goes after the book the model put before it. Return the
+        number of books added.
+
+        `NotFoundError` if no such goal; `PaidModelError` if the model cannot
+        be read.
+        """
+
+    def add(self, goal_id: int, book_id: int) -> None:
+        """Put the book at the end of the path; one on the path stays in place.
+
+        `NotFoundError` if the library lacks the goal or the book.
+        """
+
+    def remove(self, goal_id: int, book_id: int) -> None:
+        """Take the book off the path; no run of the model adds it again.
+
+        `NotFoundError` if the book is not on the path of the goal.
+        """
+
+    def move(self, goal_id: int, book_id: int, *, position: int) -> None:
+        """Move the book to `position` on the path; the first position is 0.
+
+        A position past the end is the end. `NotFoundError` if the book is not
+        on the path of the goal.
+        """
+
+
 class VendorServiceProtocol(Protocol):
     def download(self, url: str) -> bytes:
         """Return the file at `url`.
@@ -643,6 +780,9 @@ class ServicesProtocol(Protocol):
 
     @property
     def works(self) -> WorkServiceProtocol: ...
+
+    @property
+    def goals(self) -> GoalServiceProtocol: ...
 
     @property
     def vendor(self) -> VendorServiceProtocol: ...

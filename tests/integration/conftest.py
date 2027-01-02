@@ -9,6 +9,7 @@ from erudite.links.web.open_library import OpenLibraryHttp
 from tests.goodreads import GOODREADS_COLUMNS
 from tests.local_model import FakeOllama
 from tests.open_library import FakeOpenLibrary
+from tests.paid_model import FakeClaude
 
 
 @pytest.fixture(name="goodreads_export")
@@ -47,3 +48,13 @@ def local_model_fixture(monkeypatch):
     fake = FakeOllama()
     monkeypatch.setattr(ollama, "urlopen", fake)
     return fake
+
+
+@pytest.fixture(name="paid_model")
+def paid_model_fixture(monkeypatch):
+    """Answer for the Claude API; the client reads where it is from the environment."""
+    fake = FakeClaude()
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a-test-key")
+    yield fake
+    fake.close()

@@ -13,6 +13,10 @@
     <a class="skip-link" href="#main">{% translate "Skip to the content" %}</a>
     <header class="site-header">
       <a class="site-header__name" href="{% url 'home' %}" translate="no">erudite</a>
+      <nav aria-label="{% translate "Main" %}">
+        <a href="{% url 'home' %}">{% translate "Library" %}</a>
+        <a href="{% url 'goals' %}">{% translate "Goals" %}</a>
+      </nav>
     </header>
     <main class="site-main" id="main">
       {% for message in messages %}<p class="message message--{{ message.level_tag }}">{{ message }}</p>{% endfor %}

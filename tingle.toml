@@ -143,7 +143,7 @@ ranges = ["python-src"]
 name = "type-object"
 type = "regex_count"
 group = "typing"
-pattern = '(?<![\.\w])object\b(?!-)'
+pattern = '(?<![\.\w"])object\b(?![-"])'
 ranges = ["python-src"]
 
 [[metrics]]

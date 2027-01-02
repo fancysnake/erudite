@@ -15,8 +15,10 @@ from erudite.links.db.django.models import (
     BookDetails,
     Decision,
     FileFingerprint,
+    Goal,
     IgnoredExtension,
     RawBook,
+    Step,
     Sync,
 )
 from erudite.pacts import (
@@ -28,13 +30,18 @@ from erudite.pacts import (
     BookSummaryDTO,
     DecisionRepositoryProtocol,
     FileDTO,
+    GoalDTO,
+    GoalRepositoryProtocol,
+    GoalSummaryDTO,
     IgnoredExtensionsProtocol,
+    LibraryBookDTO,
     NotFoundError,
     PickedWorkData,
     RawBookData,
     RawBookDTO,
     RawBookRepositoryProtocol,
     ReadingDTO,
+    StepDTO,
     SyncRepositoryProtocol,
     SyncType,
 )
@@ -70,6 +77,14 @@ def _book(book_id: int) -> Book:
         raise NotFoundError(msg) from exc
 
 
+def _goal(goal_id: int) -> Goal:
+    try:
+        return Goal.objects.get(pk=goal_id)
+    except Goal.DoesNotExist as exc:
+        msg = f"The library has no goal {goal_id}."
+        raise NotFoundError(msg) from exc
+
+
 def _reading(details: BookDetails) -> ReadingDTO:
     return ReadingDTO(
         rating=details.rating,
@@ -78,11 +93,15 @@ def _reading(details: BookDetails) -> ReadingDTO:
     )
 
 
+def _authors(book: Book) -> tuple[str, ...]:
+    return tuple(str(credit) for credit in book.credits.all())
+
+
 def _summary(book: Book) -> BookSummaryDTO:
     return BookSummaryDTO(
         book_id=book.pk,
         title=book.title,
-        authors=tuple(str(credit) for credit in book.credits.all()),
+        authors=_authors(book),
         series=book.series,
         series_position=book.series_position,
         status=str(book.get_status_display()),
@@ -219,6 +238,19 @@ class BookRepository(BookRepositoryProtocol):
         return True
 
     @override
+    def catalog(self) -> list[LibraryBookDTO]:
+        books = Book.objects.prefetch_related("credits__author").order_by("pk")
+        return [
+            LibraryBookDTO(
+                book_id=book.pk,
+                title=book.title,
+                authors=_authors(book),
+                description=book.description,
+            )
+            for book in books
+        ]
+
+    @override
     def merge(self, book_id: int, other_ids: Collection[int]) -> None:
         with transaction.atomic():
             _book(book_id)
@@ -230,10 +262,87 @@ class BookRepository(BookRepositoryProtocol):
             covers = [book.cover for book in others if book.cover]
             RawBook.objects.filter(book__in=others).update(book_id=book_id)
             Sync.objects.filter(book__in=others).update(book_id=book_id)
+            # One step for each goal: a step on the path counts before a
+            # dropped one, and the steps left over go with their books.
+            kept = Step.objects.filter(book_id=book_id)
+            taken = set(kept.values_list("goal_id", flat=True))
+            steps = Step.objects.filter(book__in=others)
+            for step in steps.order_by("goal_id", "dropped", "position"):
+                if step.goal_id not in taken:
+                    taken.add(step.goal_id)
+                    step.book_id = book_id
+                    step.save()
             others.delete()
         # A failed merge keeps its books, so their images go only after it.
         for cover in covers:
             cover.delete(save=False)
+
+
+class GoalRepository(GoalRepositoryProtocol):
+    @override
+    def summaries(self) -> list[GoalSummaryDTO]:
+        goals = Goal.objects.annotate(
+            books=Count("steps", filter=Q(steps__dropped=False))
+        )
+        return [
+            GoalSummaryDTO(goal_id=goal.pk, text=goal.text, books=goal.books)
+            for goal in goals
+        ]
+
+    @override
+    def create(self, text: str) -> int:
+        return Goal.objects.create(text=text).pk
+
+    @override
+    def get(self, goal_id: int) -> GoalDTO:
+        goal = _goal(goal_id)
+        steps = goal.steps.filter(dropped=False).select_related("book")
+        return GoalDTO(
+            goal_id=goal.pk,
+            text=goal.text,
+            steps=tuple(
+                StepDTO(book=_summary(step.book), reason=step.reason)
+                for step in steps.prefetch_related("book__credits__author")
+            ),
+        )
+
+    @override
+    def dropped(self, goal_id: int) -> set[int]:
+        steps = Step.objects.filter(goal_id=goal_id, dropped=True)
+        return set(steps.values_list("book_id", flat=True))
+
+    @override
+    def arrange(
+        self, goal_id: int, order: list[int], *, reasons: dict[int, str]
+    ) -> None:
+        with transaction.atomic():
+            _goal(goal_id)
+            if Book.objects.filter(pk__in=order).count() != len(set(order)):
+                msg = "The library lacks a book of the path."
+                raise NotFoundError(msg)
+            # A step stored before keeps its reason: only these fields change.
+            Step.objects.bulk_create(
+                (
+                    Step(
+                        goal_id=goal_id,
+                        book_id=book_id,
+                        position=position,
+                        reason=reasons.get(book_id, ""),
+                        dropped=False,
+                    )
+                    for position, book_id in enumerate(order)
+                ),
+                update_conflicts=True,
+                unique_fields=["goal", "book"],
+                update_fields=["position", "dropped"],
+            )
+
+    @override
+    def drop(self, goal_id: int, book_id: int) -> None:
+        steps = Step.objects.filter(goal_id=goal_id, book_id=book_id, dropped=False)
+        if not steps.update(dropped=True):
+            msg = f"Book {book_id} is not on the path of goal {goal_id}."
+            raise NotFoundError(msg)
 
 
 class RawBookRepository(RawBookRepositoryProtocol):

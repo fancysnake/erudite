@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning].
 
 ## [Unreleased]
 
+### Added
+
+- "Goals" lists the goals the user wrote. On the page of a goal, "Ask Claude
+  for books" lets the Claude API select the books of the library that serve the
+  goal, order them and give a reason for each. The user moves, removes and adds
+  books; a later run only adds books and leaves a removed book off the path.
+  The credentials come from `ant auth login`, the model from `CLAUDE_MODEL`.
+- A merge moves the place of a merged book on the path of a goal to the kept
+  book.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
