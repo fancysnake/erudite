@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning].
   for books" lets the Claude API select the books of the library that serve the
   goal, order them and give a reason for each. The user moves, removes and adds
   books; a later run only adds books and leaves a removed book off the path.
-  The key comes from `ANTHROPIC_API_KEY`, the model from `CLAUDE_MODEL`.
+  The credentials come from `ant auth login`, the model from `CLAUDE_MODEL`.
 - A merge moves the place of a merged book on the path of a goal to the kept
   book.
 

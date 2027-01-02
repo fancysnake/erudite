@@ -69,7 +69,8 @@ def _fields(value: _Json) -> dict[str, _Json]:
 class ClaudeModel(PaidModelProtocol):
     """Sends the goal and the title, authors and description of each book.
 
-    The client takes the API key from the environment.
+    The client takes the credentials of the `ant auth login` sign-in, or the
+    API key of the environment when one is set.
     """
 
     def __init__(self, *, model: str) -> None:

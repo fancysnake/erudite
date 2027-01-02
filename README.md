@@ -147,9 +147,12 @@ Move a book up or down, remove it, or search the library and add one. A later
 run only adds books: it keeps your order and leaves a removed book off the
 path.
 
-The app reads the API key from `ANTHROPIC_API_KEY` in its environment. Create
-a key in the [Claude Console](https://platform.claude.com/) and set it outside
-the repository, never in a file under `env/`. To use another model than
+The app connects to Claude with the sign-in of the
+[`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
+Run `ant auth login` once and sign in to the Claude Console in the browser.
+Anthropic bills the Console organization, not a claude.ai plan. If the
+environment sets `ANTHROPIC_API_KEY`, the app uses that key instead. Set a key
+outside the repository, never in a file under `env/`. To use another model than
 `claude-opus-5-5`, set `CLAUDE_MODEL`.
 
 ## See what each book has been through

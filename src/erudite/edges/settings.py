@@ -126,7 +126,8 @@ OLLAMA_HOST: str = env("OLLAMA_HOST")
 OLLAMA_MODEL: str = env("OLLAMA_MODEL")
 
 # The paid model that builds the reading path of a goal, asked over the Claude
-# API. Its key is never a setting: the client reads `ANTHROPIC_API_KEY` itself.
+# API. Its credentials are never a setting: the client reads the `ant auth login`
+# sign-in itself, or `ANTHROPIC_API_KEY` when the environment sets it.
 CLAUDE_MODEL: str = env("CLAUDE_MODEL")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
