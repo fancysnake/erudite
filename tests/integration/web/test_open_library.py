@@ -6,14 +6,14 @@ from django.contrib.messages import get_messages
 from django.test import Client
 
 from erudite.links.db.django.models import Author, Book, Decision, Sync
-from erudite.pacts import CandidatesDTO
+from erudite.pacts import FoundWorksDTO, PickerDTO
 from tests.open_library import BARE, BARE_WORK, COVER, FOX, FOX_ID, FOX_WORK
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("media")]
 
 TEMPLATES = ["erudite/pages/open_library.html", "erudite/base.html"]
 WORKS = "erudite/parts/works.html"
-HTMX = {"HX-Request": "true"}
+WORKS_URL = "/books/open-library/works/"
 
 
 @pytest.fixture(name="book")
@@ -38,19 +38,24 @@ def test_the_picker_shows_at_once_and_asks_for_the_works_itself(
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == TEMPLATES
-    assert response.context["candidates"] == CandidatesDTO(
+    assert response.context["picker"] == PickerDTO(
         book_id=book.pk,
         title="mr fox 2",
         authors=("Dahl",),
         query="mr fox 2 Dahl",
-        works=(),
+        searches=("isbn:9780140328721", "mr fox 2 Dahl"),
+    )
+    assert response.context["works"] == (
+        f"{WORKS_URL}?search=isbn%3A9780140328721&search=mr+fox+2+Dahl"
     )
     assert not open_library.requests
     assert not response.context["queue"]
     assert response.context["after"] == f"/books/{book.pk}/"
     assert "“mr fox 2” by Dahl" in response.text
     assert 'value="mr fox 2 Dahl"' in response.text
-    assert f'hx-get="/books/{book.pk}/open-library/"' in response.text
+    assert (
+        f'hx-get="{WORKS_URL}?search=isbn%3A9780140328721&amp;search=mr+fox+2+Dahl"'
+    ) in response.text
     assert 'hx-trigger="load"' in response.text
     assert "Searching Open Library…" in response.text
     assert "vendor/htmx.min.js" in response.text
@@ -67,14 +72,13 @@ def test_the_picker_keeps_the_typed_search_and_the_queue(
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == TEMPLATES
     assert not open_library.requests
-    assert response.context["candidates"].query == "fantastic fox"
+    assert response.context["picker"].query == "fantastic fox"
+    assert response.context["picker"].searches == ("fantastic fox",)
+    assert response.context["works"] == f"{WORKS_URL}?search=fantastic+fox"
     assert response.context["queue"] == [5, 6]
     assert response.context["after"] == "/books/5/open-library/?queue=6"
     assert 'value="fantastic fox"' in response.text
-    assert (
-        f'hx-get="/books/{book.pk}/open-library/'
-        '?q=fantastic+fox&amp;queue=5&amp;queue=6"'
-    ) in response.text
+    assert f'hx-get="{WORKS_URL}?search=fantastic+fox"' in response.text
     assert (
         '<input type="hidden" name="queue" value="5">'
         '<input type="hidden" name="queue" value="6">'
@@ -84,20 +88,17 @@ def test_the_picker_keeps_the_typed_search_and_the_queue(
     )
 
 
-def test_the_works_are_the_ones_found_for_the_book(browser, book, *, open_library):
+def test_the_works_are_the_ones_the_first_visit_asks_for(
+    browser, book, *, open_library
+):
     open_library.searches = {"isbn:9780140328721": [FOX], "mr fox 2 Dahl": [BARE, FOX]}
 
-    response = browser.get(_url(book), headers=HTMX)
+    response = browser.get(browser.get(_url(book)).context["works"])
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
-    assert response.context["candidates"] == CandidatesDTO(
-        book_id=book.pk,
-        title="mr fox 2",
-        authors=("Dahl",),
-        query="mr fox 2 Dahl",
-        works=(FOX_WORK, BARE_WORK),
-    )
+    assert open_library.queries == ["isbn:9780140328721", "mr fox 2 Dahl"]
+    assert response.context["found"] == FoundWorksDTO(works=(FOX_WORK, BARE_WORK))
     assert "<html" not in response.text
     assert "https://covers.openlibrary.org/b/id/6498519-M.jpg" in response.text
     assert "First published in 1970." in response.text
@@ -108,54 +109,60 @@ def test_the_works_are_the_ones_found_for_the_book(browser, book, *, open_librar
     assert "No description." in response.text
     assert '<a href="https://openlibrary.org/works/OL45804W">' in response.text
     assert "OL45804W at Open Library" in response.text
-    assert f'name="work" value="{FOX_ID}"' in response.text
+    assert 'form="pick-work"' in response.text
+    assert f'value="{FOX_ID}"' in response.text
+    assert "<form" not in response.text
     assert "Search again" not in response.text
 
 
-def test_the_works_are_the_ones_found_for_what_the_user_typed(
-    browser, book, *, open_library
-):
-    response = browser.get(_url(book), {"q": "fantastic fox"}, headers=HTMX)
+def test_the_works_are_the_ones_found_for_what_the_user_typed(browser, open_library):
+    response = browser.get(WORKS_URL, {"search": "fantastic fox"})
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
     assert open_library.queries == ["fantastic fox"]
-    assert response.context["candidates"].query == "fantastic fox"
-    assert response.context["candidates"].works == ()
+    assert response.context["found"] == FoundWorksDTO(works=())
     assert "Open Library found no work." in response.text
 
 
-def test_the_works_say_when_open_library_gives_no_answer(
-    browser, book, *, open_library
-):
+def test_the_works_of_no_search_ask_open_library_nothing(browser, open_library):
+    response = browser.get(WORKS_URL, {"search": " "})
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.context["found"] == FoundWorksDTO(works=())
+    assert not open_library.requests
+    assert "Open Library found no work." in response.text
+
+
+def test_the_works_say_when_open_library_gives_no_answer(browser, open_library):
     open_library.error = URLError("timed out")
 
-    response = browser.get(_url(book, "?queue=5"), headers=HTMX)
+    response = browser.get(WORKS_URL, {"search": "mr fox 2 Dahl"})
 
     assert response.status_code == HTTPStatus.OK
     assert [t.name for t in response.templates] == [WORKS]
-    assert response.context["candidates"] == CandidatesDTO(
-        book_id=book.pk,
-        title="mr fox 2",
-        authors=("Dahl",),
-        query="mr fox 2 Dahl",
-        works=(),
-        failure="Open Library gave no answer: <urlopen error timed out>",
+    assert response.context["found"] == FoundWorksDTO(
+        works=(), failure="Open Library gave no answer: <urlopen error timed out>"
     )
     assert not _messages(response)
     assert "Open Library gave no answer" in response.text
-    assert f'hx-get="/books/{book.pk}/open-library/?queue=5"' in response.text
+    assert f'hx-get="{WORKS_URL}?search=mr+fox+2+Dahl"' in response.text
     assert "Search again" in response.text
     assert "Open Library found no work." not in response.text
+
+
+def test_the_works_take_no_pick(browser, open_library):
+    response = browser.post(WORKS_URL, {"work": FOX_ID})
+
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert not open_library.requests
 
 
 @pytest.mark.parametrize("method", ("get", "post"))
 def test_the_picker_does_not_know_a_book_the_library_lacks(
     browser, open_library, *, method
 ):
-    response = getattr(browser, method)(
-        "/books/404/open-library/", {"work": FOX_ID}, headers=HTMX
-    )
+    response = getattr(browser, method)("/books/404/open-library/", {"work": FOX_ID})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert not open_library.requests
@@ -283,7 +290,7 @@ def test_the_picker_shows_a_book_that_names_no_author(browser):
     response = browser.get(_url(book))
 
     assert response.status_code == HTTPStatus.OK
-    assert response.context["candidates"].authors == ()
+    assert response.context["picker"].authors == ()
     assert "“scan_0042”, with no author." in response.text
 
 
